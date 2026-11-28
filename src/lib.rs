@@ -57,7 +57,7 @@ pub fn Root() -> impl IntoView {
 
 #[component]
 fn NotFound() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(NotFound, InternalEndpointRoute::Other);
+  // let _endpoint = InternalEndpoint::new(NotFound, InternalEndpointRoute::Other);
   let i18n = use_i18n();
   #[cfg(feature = "ssr")]
   {
@@ -72,7 +72,7 @@ fn NotFound() -> impl IntoView {
   view! {
     <div class="flex flex-col min-h-screen" data-theme={move || get_theme_cookie.get()}>
       <main class="flex flex-col">
-        <TopNav scroll_element={on_scroll_element.into()} lost_path={RwSignal::new(url)} />
+        // <TopNav scroll_element={on_scroll_element.into()} lost_path={RwSignal::new(url)} />
         <div class="flex flex-grow">
           <div
             node_ref={on_scroll_element}

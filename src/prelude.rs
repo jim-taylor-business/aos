@@ -115,8 +115,95 @@ fn decode_query_value<T: DeserializeOwned>(value: Option<String>) -> Option<T> {
   value.and_then(|value| serde_json::from_str(&value).ok())
 }
 
+fn encode_query_vec<T: Serialize>(values: &[T]) -> String {
+  values
+    .iter()
+    .map(|value| serde_json::to_string(value).expect("internal query values are serializable").replace('%', "%25").replace('_', "%5F"))
+    .collect::<Vec<_>>()
+    .join("_")
+}
+
+fn decode_query_vec<T: DeserializeOwned>(value: Option<String>) -> Option<Vec<T>> {
+  let value = value?;
+  if value.is_empty() {
+    return Some(Vec::new());
+  }
+  value
+    .split('_')
+    .map(|item| {
+      let mut decoded = String::with_capacity(item.len());
+      let mut chars = item.chars();
+      while let Some(character) = chars.next() {
+        if character == '%' {
+          match (chars.next(), chars.next()) {
+            (Some('2'), Some('5')) => decoded.push('%'),
+            (Some('5'), Some('F')) => decoded.push('_'),
+            _ => return None,
+          }
+        } else {
+          decoded.push(character);
+        }
+      }
+      serde_json::from_str(&decoded).ok()
+    })
+    .collect()
+}
+
+fn encode_query_tuples<T: Serialize, U: Serialize>(values: &[(T, U)]) -> String {
+  fn encode<T: Serialize>(value: &T) -> String {
+    serde_json::to_string(value).expect("internal query values are serializable").replace('%', "%25").replace('_', "%5F").replace('-', "%2D")
+  }
+  values.iter().map(|(first, second)| format!("{}-{}", encode(first), encode(second))).collect::<Vec<_>>().join("_")
+}
+
+fn decode_query_tuples<T: DeserializeOwned, U: DeserializeOwned>(value: Option<String>) -> Option<Vec<(T, U)>> {
+  let value = value?;
+  if value.is_empty() {
+    return Some(Vec::new());
+  }
+  value
+    .split('_')
+    .map(|tuple| {
+      let mut parts = tuple.split('-');
+      let first = parts.next()?;
+      let second = parts.next()?;
+      if parts.next().is_some() {
+        return None;
+      }
+      let decode = |part: &str| {
+        let mut decoded = String::with_capacity(part.len());
+        let mut chars = part.chars();
+        while let Some(character) = chars.next() {
+          if character == '%' {
+            match (chars.next(), chars.next()) {
+              (Some('2'), Some('5')) => decoded.push('%'),
+              (Some('5'), Some('F')) => decoded.push('_'),
+              (Some('2'), Some('D')) => decoded.push('-'),
+              _ => return None,
+            }
+          } else {
+            decoded.push(character);
+          }
+        }
+        Some(decoded)
+      };
+      let first = decode(first)?;
+      let second = decode(second)?;
+      Some((serde_json::from_str(&first).ok()?, serde_json::from_str(&second).ok()?))
+    })
+    .collect()
+}
+
 fn append_json_param<T: Serialize>(params: &mut Vec<(String, String)>, key: &str, value: &T) {
   params.push((key.to_owned(), serde_json::to_string(value).expect("internal query values are serializable")));
+}
+
+fn append_vec_param<T: Serialize>(params: &mut Vec<(String, String)>, key: &str, value: &[T]) {
+  params.push((key.to_owned(), encode_query_vec(value)));
+}
+
+fn append_tuple_param<T: Serialize, U: Serialize>(params: &mut Vec<(String, String)>, key: &str, value: &[(T, U)]) {
+  params.push((key.to_owned(), encode_query_tuples(value)));
 }
 
 impl InternalEndpointData {
@@ -363,10 +450,10 @@ impl InternalEndpointData {
           append_json_param(&mut params, SORT_QUERY, value);
         }
         if let Some(value) = &query.page {
-          append_json_param(&mut params, PAGE_QUERY, value);
+          append_tuple_param(&mut params, PAGE_QUERY, value);
         }
         if let Some(value) = &query.bans {
-          append_json_param(&mut params, BANS_QUERY, value);
+          append_vec_param(&mut params, BANS_QUERY, value);
         }
         if let Some(value) = &query.error {
           params.push((ERROR_QUERY.into(), value.clone()));
@@ -386,7 +473,7 @@ impl InternalEndpointData {
           append_json_param(&mut params, LIST_QUERY, value);
         }
         if let Some(value) = &query.page {
-          append_json_param(&mut params, PAGE_QUERY, value);
+          append_vec_param(&mut params, PAGE_QUERY, value);
         }
         if let Some(value) = query.person_id {
           params.push((PERSON_ID_QUERY.into(), value.to_string()));
@@ -397,7 +484,7 @@ impl InternalEndpointData {
       }
       Self::User { query, .. } => {
         if let Some(value) = &query.page {
-          append_json_param(&mut params, PAGE_QUERY, value);
+          append_vec_param(&mut params, PAGE_QUERY, value);
         }
         if let Some(value) = query.person_id {
           params.push((PERSON_ID_QUERY.into(), value.to_string()));
@@ -474,8 +561,8 @@ impl<C> InternalEndpoint<C> {
       let listing_query = || ListingQuery {
         list: decode_query_value(get(LIST_QUERY)),
         sort: decode_query_value(get(SORT_QUERY)),
-        page: decode_query_value(get(PAGE_QUERY)),
-        bans: decode_query_value(get(BANS_QUERY)),
+        page: decode_query_tuples(get(PAGE_QUERY)),
+        bans: decode_query_vec(get(BANS_QUERY)),
         error: error.clone(),
       };
       let search_query = || SearchQuery {
@@ -483,7 +570,7 @@ impl<C> InternalEndpoint<C> {
         kind: decode_query_value(get(KIND_QUERY)),
         sort: decode_query_value(get(SORT_QUERY)),
         list: decode_query_value(get(LIST_QUERY)),
-        page: decode_query_value(get(PAGE_QUERY)),
+        page: decode_query_vec(get(PAGE_QUERY)),
         person_id: get(PERSON_ID_QUERY).and_then(|value| value.parse().ok()),
         error: error.clone(),
       };
@@ -498,7 +585,7 @@ impl<C> InternalEndpoint<C> {
         }
         InternalEndpointRoute::User => InternalEndpointData::User {
           name: params.get(NAME_PARAM).unwrap_or_default(),
-          query: UserQuery { page: decode_query_value(get(PAGE_QUERY)), person_id: get(PERSON_ID_QUERY).and_then(|value| value.parse().ok()), error },
+          query: UserQuery { page: decode_query_vec(get(PAGE_QUERY)), person_id: get(PERSON_ID_QUERY).and_then(|value| value.parse().ok()), error },
         },
         InternalEndpointRoute::Search => InternalEndpointData::Search { query: search_query() },
         InternalEndpointRoute::PostSearch => InternalEndpointData::PostSearch { id: params.get(ID_PARAM).unwrap_or_default(), query: search_query() },
