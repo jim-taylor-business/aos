@@ -33,7 +33,7 @@ toolchains are now solid and the Leptos ecosystem is at an ergonomic level that 
 web application in a single crate with a single language and a single set of components. The result is a client that is
 fast, responsive, and has a unique reading experience.
 
-Naturally as I am implementing the core Lemmy features I have used, customised and contributed to other crates in the
+Naturally, as I implemented the core Lemmy features I used, customised and contributed to other crates in the
 open source ecosystem. These changes are briefly detailed in
 the [Contributions to other crates](#contributions-to-other-crates) section.
 
@@ -121,9 +121,7 @@ both places, so the server-rendered HTML and the hydrated app are built from the
 #### Contributions to other crates
 
 - [pulldown-cmark](//github.com/jim-taylor-business/pulldown-cmark) fork with Markdown strikethrough, superscript,
-  subscript and containers (spoilers), plus
-  Lemmy-style and
-  plain-URL link detection.
+  subscript and containers (spoilers), plus Lemmy and external link detection. 100% Lemmy Markdown compatible.
 - [leptos-use](//github.com/jim-taylor-business/leptos-use) fork with bug fixes for cookie handling and type
   export to prevent type collisions.
 - [lemmy-api](//github.com/jim-taylor-business/lemmy) fork with many small utility attribute additions to make the
