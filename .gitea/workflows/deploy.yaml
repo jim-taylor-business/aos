@@ -1,4 +1,4 @@
-on: [push]
+on: [ push ]
 
 jobs:
   build:
@@ -8,7 +8,6 @@ jobs:
 
       - uses: actions/cache/restore@v6
         id: cache-cargo
-        # uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/bin/
@@ -19,13 +18,6 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
-
-        # with:
-        #   path: |
-        #     ~/.cargo/registry/index/
-        #     ~/.cargo/registry/cache/
-        #     target/
-        #   key: ${{ runner.os }}-cargo-aos
 
       - uses: actions-rs/toolchain@v1
         with:
@@ -47,8 +39,8 @@ jobs:
           ls -la .
           uname -a
           export GIT_HASH=$(git rev-parse --short HEAD)
-          export LEPTOS_WASM_OPT_VERSION=version_126
-          export LEPTOS_TAILWIND_VERSION=v4.2.4
+          #          export LEPTOS_WASM_OPT_VERSION=version_126
+          #          export LEPTOS_TAILWIND_VERSION=v4.3.5
           cargo binstall -y cargo-leptos
           cargo leptos build --release
           ls -la .
@@ -56,7 +48,6 @@ jobs:
 
       - uses: actions/cache/save@v6
         if: steps.cache-cargo.outputs.cache-hit != 'true'
-        # uses: actions/cache/save@v4
         with:
           path: |
             ~/.cargo/bin/
@@ -65,13 +56,6 @@ jobs:
             ~/.cargo/git/db/
             target
           key: ${{ steps.cache-cargo.outputs.cache-primary-key }}
-
-        # with:
-        #   path: |
-        #     ~/.cargo/registry/index/
-        #     ~/.cargo/registry/cache/
-        #     target/
-        #   key: ${{ runner.os }}-cargo-aos
 
       - uses: tiyee/action-ssh@v1.0.1
         with:
