@@ -314,13 +314,18 @@ continue and extend the unique user experience in their implementation. There ar
 current
 design that can be improved with careful thought and experimentation. The following are some of the next steps:
 
+- Identify interesting/popular posts to intermittently highlight them in overview flow (pictorial posts/more heroes) to
+  break up the visual flow.
 - Creating posts and communities.
-- Typed navigation/caching/scrolling component that is context aware and maybe isomorphic.
+- Sign up and password reset.
 - Multiple accounts and account switching.
 - More locales and themes.
+- Refactor report post to be inline like replying.
 - Lemmy API v4.
 - Two-factor (TOTP) login.
 - An inbox for replies, mentions and private messages. The client layer and an icon are already in place.
+- Edit blocked users, communities, instances similar to search UI.
+- User information editing in context on user profile page, fast-link to logged in user's profile.
 - Desktop and mobile packaging. A web manifest is already included.
 - Rich text editing that can switch between Markdown and WYSIWYG, with image upload.
 
@@ -337,7 +342,7 @@ task.
 This project is not "vibe-coded" by AI. However, I have no problem using AI tools to speed up development
 as long as all AI suggestions are completely reviewed and tested by a human, and are focussed on
 the specific task being implemented. This README page did use LLM output based on the project's human written source and
-browser rendering to automate identification of all features. It was, however, heavily edited after generation.
+browser rendering to automate identification of all features. It was heavily edited after generation.
 
 ## Acknowledgements
 
