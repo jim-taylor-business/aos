@@ -162,7 +162,7 @@ pub fn LoginForm() -> impl IntoView {
           input_type={InputType::Password}
           label={move || t_string!(i18n, password)}
         />
-        <button class="btn btn-soft" on:click={on_login_submit} type="submit">
+        <button class="btn btn-soft hover:bg-primary hover:text-primary-content" on:click={on_login_submit} type="submit">
           {t!(i18n, login)}
         </button>
         <Show when={move || error.get().is_some()} fallback={|| {}}>

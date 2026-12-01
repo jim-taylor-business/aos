@@ -428,23 +428,21 @@ pub fn Post() -> impl IntoView {
                                           {content.get_untracked()}
                                         </textarea>
                                       </div>
-                                      <div class="form-control">
+                                      <div class="form-control flex flex-wrap gap-3">
                                         <button
                                           on:click={on_reply_click}
                                           type="button"
                                           class={move || {
                                             format!(
                                               "btn btn-soft{}",
-                                              {
-                                                if !logged_in.get() || !online.get().0 { " text-base-content/50" } else { " hover:text-secondary/50" }
-                                              },
+                                              if !logged_in.get() || !online.get().0 { " text-base-content/50" } else { " hover:bg-primary hover:text-primary-content" },
                                             )
                                           }}
                                           disabled={move || !logged_in.get() || !online.get().0}
                                         >
                                           {t!(i18n, comment_button)}
                                         </button>
-                                        <button on:click={move |_| { reply_show.set(Some(false)); }} type="button" class="btn btn-soft">
+                                        <button on:click={move |_| { reply_show.set(Some(false)); }} type="button" class="btn btn-soft hover:bg-base-200">
                                           {t!(i18n, cancel)}
                                         </button>
                                       </div>

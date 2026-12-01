@@ -183,7 +183,7 @@ pub fn PostToolbar(
     });
   };
 
-  let block_user_action = ServerAction::<BlockUserFn>::new();
+  let block_confirmation_show = RwSignal::new(false);
 
   let on_block_submit = move |e: MouseEvent| {
     e.prevent_default();
@@ -194,7 +194,9 @@ pub fn PostToolbar(
       let form = BlockPerson { person_id: post_view.get().creator.id, block: true };
       let result = LemmyClient.block_user(form).await;
       match result {
-        Ok(_o) => {}
+        Ok(_o) => {
+          block_confirmation_show.set(false);
+        }
         Err(e) => {
           error.set(Some(e));
         }
@@ -203,8 +205,8 @@ pub fn PostToolbar(
     });
   };
 
-  let report_post_action = ServerAction::<ReportPostFn>::new();
   let report_validation = RwSignal::new(String::from(""));
+  let report_form_show = RwSignal::new(false);
 
   let endpoint = use_internal_endpoint();
   let ssr_error = move || endpoint.get().error_query().map(str::to_owned);
@@ -238,17 +240,18 @@ pub fn PostToolbar(
       let form = CreatePostReport { post_id: post_view.get().post.id, reason: reason.get() };
       let result = try_report(form).await;
       match result {
-        Ok(_o) => {}
+        Ok(_o) => {
+          report_form_show.set(false);
+          reason.set(String::new());
+          report_validation.set(String::new());
+        }
         Err(e) => {
-          let _id = format!("{}", post_view.get().post.id);
-          match e {
-            LemmyAppError { error_type: LemmyAppErrorType::MissingReason, content: _id } => {
-              report_validation.set("input-error".to_owned());
-            }
-            _ => {
-              report_validation.set("".to_owned());
-            }
+          if matches!(&e.error_type, LemmyAppErrorType::MissingReason) {
+            report_validation.set("input-error".to_owned());
+          } else {
+            report_validation.set(String::new());
           }
+          error.set(Some(e));
         }
       }
       loading.set(false);
@@ -441,31 +444,32 @@ pub fn PostToolbar(
                         </label>
                         <ul tabindex="0" class="shadow menu dropdown-content z-[1] bg-base-100 rounded-box">
                           <li>
-                            <ActionForm action={report_post_action} attr:class="flex flex-col items-start">
-                              <input type="hidden" name="post_id" value={format!("{}", post_view.get_untracked().post.id)} />
-                              <input
-                                class={move || format!("input input-bordered {}", report_validation.get_untracked())}
-                                type="text"
-                                on:click={on_report_submit}
-                                on:input={move |e| reason.update(|r| *r = event_target_value(&e))}
-                                name="reason"
-                                placeholder={move || t_string!(i18n, report_reason)}
-                              />
-                              <button class="text-xs whitespace-nowrap" title={move || t_string!(i18n, report)} type="submit">
+                            <button
+                              class="text-xs whitespace-nowrap"
+                              title={move || t_string!(i18n, report)}
+                              type="button"
+                              on:click={move |_| {
+                                report_form_show.set(true);
+                                block_confirmation_show.set(false);
+                              }}
+                            >
                                 <Icon icon={Icon::Report} class="inline-block" />
                                 {t!(i18n, report_post)}
-                              </button>
-                            </ActionForm>
+                            </button>
                           </li>
                           <li>
-                            <ActionForm action={block_user_action}>
-                              <input type="hidden" name="person_id" value={format!("{}", post_view.get_untracked().creator.id.0)} />
-                              <input type="hidden" name="block" value="true" />
-                              <button on:click={on_block_submit} class="text-xs whitespace-nowrap" title={move || t_string!(i18n, block)} type="submit">
+                            <button
+                              on:click={move |_| {
+                                block_confirmation_show.set(true);
+                                report_form_show.set(false);
+                              }}
+                              class="text-xs whitespace-nowrap"
+                              title={move || t_string!(i18n, block)}
+                              type="button"
+                            >
                                 <Icon icon={Icon::Block} class="inline-block" />
                                 {t!(i18n, block_user)}
-                              </button>
-                            </ActionForm>
+                            </button>
                           </li>
                         </ul>
                       </div>
@@ -480,6 +484,51 @@ pub fn PostToolbar(
         }
       }}
     </Transition>
+    <Show when={move || report_form_show.get()} fallback={|| {}}>
+      <div class="mb-3 space-y-3 break-inside-avoid">
+        <div class="form-control">
+          <textarea
+            class={move || format!("mt-3 w-full h-24 text-base textarea textarea-bordered {}", report_validation.get())}
+            on:input={move |e| {
+              reason.update(|r| *r = event_target_value(&e));
+              report_validation.set(String::new());
+            }}
+            prop:value={move || reason.get()}
+            placeholder={move || t_string!(i18n, report_reason)}
+          >
+            {reason.get_untracked()}
+          </textarea>
+        </div>
+        <div class="form-control flex flex-wrap gap-3">
+          <button on:click={on_report_submit} type="button" class="btn btn-soft hover:bg-primary hover:text-primary-content">
+            {t!(i18n, report_post)}
+          </button>
+          <button
+            on:click={move |_| {
+              report_form_show.set(false);
+              reason.set(String::new());
+              report_validation.set(String::new());
+            }}
+            type="button"
+            class="btn btn-soft hover:bg-base-200"
+          >
+            {t!(i18n, cancel)}
+          </button>
+        </div>
+      </div>
+    </Show>
+    <Show when={move || block_confirmation_show.get()} fallback={|| {}}>
+      <div class="my-3 space-y-3 break-inside-avoid">
+        <div class="form-control flex flex-wrap gap-3">
+          <button on:click={on_block_submit} type="button" class="btn btn-soft hover:bg-primary hover:text-primary-content">
+            {t!(i18n, block_user)}
+          </button>
+          <button on:click={move |_| block_confirmation_show.set(false)} type="button" class="btn btn-soft hover:bg-base-200">
+            {t!(i18n, cancel)}
+          </button>
+        </div>
+      </div>
+    </Show>
     <Show when={move || loading.get()} fallback={|| {}}>
       {move || {
         view! { <Info loading={loading.get()} /> }

@@ -827,16 +827,16 @@ pub fn Comment(
                 {reply_content.get_untracked()}
               </textarea>
             </div>
-            <div class="form-control">
+            <div class="form-control flex flex-wrap gap-3">
               <button
                 on:click={on_reply_click}
                 type="button"
                 disabled={move || !online.get().0}
-                class={move || format!("btn btn-soft{}", if loading.get() { " btn-disabled" } else { "" })}
+                class={move || format!("btn btn-soft{}{}", if loading.get() { " btn-disabled" } else { "" }, if online.get().0 { " hover:bg-primary hover:text-primary-content" } else { "" })}
               >
                 {t!(i18n, reply)}
               </button>
-              <button on:click={move |_| reply_show.set(false)} type="button" class="btn btn-soft">
+              <button on:click={move |_| reply_show.set(false)} type="button" class="btn btn-soft hover:bg-base-200">
                 {t!(i18n, cancel)}
               </button>
             </div>
@@ -863,16 +863,16 @@ pub fn Comment(
                 {edit_content.get_untracked()}
               </textarea>
             </div>
-            <div class="form-control">
+            <div class="form-control flex flex-wrap gap-3">
               <button
                 on:click={on_edit_click}
                 type="button"
                 disabled={move || !online.get().0}
-                class={move || format!("btn btn-soft{}", if loading.get() { " btn-disabled" } else { "" })}
+                class={move || format!("btn btn-soft{}{}", if loading.get() { " btn-disabled" } else { "" }, if online.get().0 { " hover:bg-primary hover:text-primary-content" } else { "" })}
               >
                 {t!(i18n, edit)}
               </button>
-              <button on:click={on_cancel_click} type="button" class="btn btn-soft">
+              <button on:click={on_cancel_click} type="button" class="btn btn-soft hover:bg-base-200">
                 {t!(i18n, cancel)}
               </button>
             </div>
