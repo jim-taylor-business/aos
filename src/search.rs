@@ -211,82 +211,88 @@ pub fn Search() -> impl IntoView {
                     #[cfg(not(feature = "ssr"))] loading.set(false);
                     next_page_cursor.set((*page_number + 1, o.users.len() + o.communities.len() + o.posts.len() + o.comments.len()));
                     let comments_clone = RwSignal::new(o.comments.clone());
-                    view! {
-                      <Listings hide=false posts={o.posts.clone().into()} page_number={RwSignal::new((*page_number - 1) * 50)} />
-                      <For each={move || comments_clone.get()} key={|cv| cv.comment.id} let:cv>
-                        <div class="odd:bg-base-300 pt-2 pr-4 pb-2 pl-4">
-                          <Comment
-                            parent_comment_id=0
-                            hidden_comments={RwSignal::new(vec![])}
-                            comment={cv.clone().into()}
-                            comments={vec![].into()}
-                            level=0
-                            now_in_millis
-                            highlight_user_id={RwSignal::new(None)}
-                            post_id={Signal::derive(move || Some(cv.post.id.0))}
-                            selected_drag_offset={RwSignal::new((0, 0f64, 0))}
-                          />
-                        </div>
-                      </For>
-                      <CommunityListings hide=false communities={o.communities.clone().into()} page_number={RwSignal::new((*page_number - 1) * 50)} />
-                      <UserListings hide=false people={o.users.clone().into()} page_number={RwSignal::new((*page_number - 1) * 50)} />
-                      {
-                        let (key, len) = next_page_cursor.get_untracked();
-                        if key > 1 && len > 0 {
-                          let mut st = vec![];
-                          st.push(key);
-                          let link_destination = endpoint.get().with_page(st.clone());
-                          #[cfg(not(feature = "ssr"))]
-                          set_timeout_with_handle(
-                            move || {
-                              show_next.set(false);
-                            },
-                            std::time::Duration::new(0, 0),
-                          );
-                          #[cfg(not(feature = "ssr"))]
-                          set_timeout_with_handle(
-                            move || {
-                              if is_visible.get() {
-                                if let Some(c) = cancel_handle.get_untracked() {
-                                  c.clear();
-                                }
-                                let (key, len) = next_page_cursor.get_untracked();
-                                if key > 1 && len > 0 {
-                                  let mut st = ssr_page();
-                                  if st.iter().find(|s| **s == key).is_none() {
-                                    st.push(key);
+                    if *page_number == 1 && o.users.len() + o.communities.len() + o.posts.len() + o.comments.len() == 0 {
+                      view! {
+                        <Info loading={true} description={t_string!(i18n, no_search_results).to_string()} />
+                      }.into_any()
+                    } else {
+                      view! {
+                        <Listings hide=false posts={o.posts.clone().into()} page_number={RwSignal::new((*page_number - 1) * 50)} />
+                        <For each={move || comments_clone.get()} key={|cv| cv.comment.id} let:cv>
+                          <div class="odd:bg-base-300 pt-2 pr-4 pb-2 pl-4">
+                            <Comment
+                              parent_comment_id=0
+                              hidden_comments={RwSignal::new(vec![])}
+                              comment={cv.clone().into()}
+                              comments={vec![].into()}
+                              level=0
+                              now_in_millis
+                              highlight_user_id={RwSignal::new(None)}
+                              post_id={Signal::derive(move || Some(cv.post.id.0))}
+                              selected_drag_offset={RwSignal::new((0, 0f64, 0))}
+                            />
+                          </div>
+                        </For>
+                        <CommunityListings hide=false communities={o.communities.clone().into()} page_number={RwSignal::new((*page_number - 1) * 50)} />
+                        <UserListings hide=false people={o.users.clone().into()} page_number={RwSignal::new((*page_number - 1) * 50)} />
+                        {
+                          let (key, len) = next_page_cursor.get_untracked();
+                          if key > 1 && len > 0 {
+                            let mut st = vec![];
+                            st.push(key);
+                            let link_destination = endpoint.get().with_page(st.clone());
+                            #[cfg(not(feature = "ssr"))]
+                            set_timeout_with_handle(
+                              move || {
+                                show_next.set(false);
+                              },
+                              std::time::Duration::new(0, 0),
+                            );
+                            #[cfg(not(feature = "ssr"))]
+                            set_timeout_with_handle(
+                              move || {
+                                if is_visible.get() {
+                                  if let Some(c) = cancel_handle.get_untracked() {
+                                    c.clear();
                                   }
-                                  let destination = endpoint.get().with_page(st);
-                                  let params = destination.query_string();
-                                  spawn_local_scoped(async move {
-                                    if let Some(se) = on_scroll_element.get_untracked() {
-                                      let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
+                                  let (key, len) = next_page_cursor.get_untracked();
+                                  if key > 1 && len > 0 {
+                                    let mut st = ssr_page();
+                                    if st.iter().find(|s| **s == key).is_none() {
+                                      st.push(key);
                                     }
-                                    navigate_internal_pagination(InternalNavigation::new(destination));
-                                  });
-                                }
+                                    let destination = endpoint.get().with_page(st);
+                                    let params = destination.query_string();
+                                    spawn_local_scoped(async move {
+                                      if let Some(se) = on_scroll_element.get_untracked() {
+                                        let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
+                                      }
+                                      navigate_internal_pagination(InternalNavigation::new(destination));
+                                    });
+                                  }
 
-                              };
-                            },
-                            std::time::Duration::new(0, 250_000_000),
-                          );
-                          view! {
-                            <Show when={move || { show_next.get() }} fallback={|| {}}>
-                              <div class="flex py-4 px-8 justify-end{}">
-                                <A
-                                  href={internal_navigation_url(&InternalNavigation::new(link_destination.clone()))}
-                                  attr:class="btn btn-soft"
-                                >
-                                  {t!(i18n, next)}
-                                </A>
-                              </div>
-                            </Show>
-                          }.into_any()
-                        } else {
-                          view! {}.into_any()
+                                };
+                              },
+                              std::time::Duration::new(0, 250_000_000),
+                            );
+                            view! {
+                              <Show when={move || { show_next.get() }} fallback={|| {}}>
+                                <div class="flex py-4 px-8 justify-end{}">
+                                  <A
+                                    href={internal_navigation_url(&InternalNavigation::new(link_destination.clone()))}
+                                    attr:class="btn btn-soft"
+                                  >
+                                    {t!(i18n, next)}
+                                  </A>
+                                </div>
+                              </Show>
+                            }.into_any()
+                          } else {
+                            view! {}.into_any()
+                          }
                         }
-                      }
-                    }.into_any()
+                      }.into_any()
+                    }
                   }
                   Err(LemmyAppError { error_type: LemmyAppErrorType::OfflineError, .. }) => {
                     #[cfg(not(feature = "ssr"))] loading.set(false);

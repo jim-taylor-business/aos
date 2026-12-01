@@ -70,6 +70,7 @@
   "no_user_activity": "No user activity",
   "no_community_posts": "No community posts",
   "no_comment_found": "No comment found",
+  "no_search_results": "No results found",
   "user_details": "User details",
   "comments_count": "{{ count }} comments",
   "unread_comments_count": "{{ count }} unread",

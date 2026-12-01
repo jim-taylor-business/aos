@@ -65,6 +65,7 @@ pub fn LoginForm() -> impl IntoView {
   let login = ServerAction::<LoginFn>::new();
   let username_validation = RwSignal::new("".to_owned());
   let password_validation = RwSignal::new("".to_owned());
+  let error = RwSignal::new(None::<LemmyAppError>);
   let ssr_error = move || endpoint.get().error_query().map(str::to_owned);
   let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
 
@@ -77,17 +78,23 @@ pub fn LoginForm() -> impl IntoView {
     let le = serde_json::from_str::<LemmyAppError>(&e[..]);
 
     match le {
-      Ok(e) => match e.error_type {
-        LemmyAppErrorType::EmptyUsername => username_validation.set("input-error".to_owned()),
-        LemmyAppErrorType::EmptyPassword => password_validation.set("input-error".to_owned()),
-        _ => {}
-      },
+      Ok(e) => {
+        match &e.error_type {
+          LemmyAppErrorType::EmptyUsername => username_validation.set("input-error".to_owned()),
+          LemmyAppErrorType::EmptyPassword => password_validation.set("input-error".to_owned()),
+          _ => {}
+        }
+        error.set(Some(e));
+      }
       Err(_) => {}
     }
   }
 
   let on_login_submit = move |e: MouseEvent| {
     e.prevent_default();
+    error.set(None);
+    password_validation.set("".to_owned());
+    username_validation.set("".to_owned());
     spawn_local_scoped(async move {
       let req = Login { username_or_email: name.get().into(), password: password.get().into(), totp_2fa_token: None };
       let result = try_login(req.clone()).await;
@@ -102,11 +109,13 @@ pub fn LoginForm() -> impl IntoView {
             navigate_internal(InternalNavigation::new(InternalEndpointData::Home { query: ListingQuery::default() }), None);
           }
         }
-        Ok(LoginResponse { jwt: None, .. }) => {}
+        Ok(LoginResponse { jwt: None, .. }) => {
+          error.set(Some(LemmyAppError { error_type: LemmyAppErrorType::MissingToken, content: "".to_owned() }));
+        }
         Err(e) => {
           password_validation.set("".to_owned());
           username_validation.set("".to_owned());
-          match e {
+          match &e {
             LemmyAppError { error_type: LemmyAppErrorType::EmptyUsername, .. } => {
               username_validation.set("input-error".to_owned());
             }
@@ -115,6 +124,7 @@ pub fn LoginForm() -> impl IntoView {
             }
             _ => {}
           }
+          error.set(Some(e));
         }
       }
     });
@@ -139,6 +149,7 @@ pub fn LoginForm() -> impl IntoView {
           id="username"
           autocomplete="username"
           name="username_or_email"
+          validation_class={username_validation.into()}
           input_value={name}
           label={move || t_string!(i18n, username)}
         />
@@ -154,6 +165,18 @@ pub fn LoginForm() -> impl IntoView {
         <button class="btn btn-soft" on:click={on_login_submit} type="submit">
           {t!(i18n, login)}
         </button>
+        <Show when={move || error.get().is_some()} fallback={|| {}}>
+          {move || {
+            let current_error = error.get().unwrap_or_else(|| LemmyAppError {
+              error_type: LemmyAppErrorType::Unknown,
+              content: t_string!(i18n, error_without_description).to_string(),
+            });
+            let description = message_from_error(&current_error);
+            view! {
+              <Error description={description} error={current_error} />
+            }
+          }}
+        </Show>
       </ActionForm>
     </div>
   }
