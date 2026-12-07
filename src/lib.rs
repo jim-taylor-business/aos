@@ -37,6 +37,7 @@ pub fn html_template(options: LeptosOptions) -> impl IntoView {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <HydrationScripts options />
+        <script src="/register-service-worker.js" defer></script>
       </head>
       <body>
         <App />
@@ -89,14 +90,14 @@ fn NotFound() -> impl IntoView {
 #[component]
 pub fn App() -> impl IntoView {
   provide_meta_context();
-  let online = RwSignal::new(OnlineSetter(true));
+  #[cfg(not(feature = "ssr"))]
+  let initial_online = window().navigator().on_line();
+  #[cfg(feature = "ssr")]
+  let initial_online = true;
+  let online = RwSignal::new(OnlineSetter(initial_online));
   provide_context(online);
   let notifications_refresh = RwSignal::new(NotificationsRefresh(true));
   provide_context(notifications_refresh);
-
-  // #[cfg(not(feature = "ssr"))]
-  // let UseServiceWorkerReturn { .. } =
-  //   use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js").skip_waiting_message("skipWaiting"));
 
   // #[cfg(not(feature = "ssr"))]
   // let visibility = use_document_visibility();
@@ -245,4 +246,11 @@ pub fn App() -> impl IntoView {
 pub fn hydrate() {
   console_error_panic_hook::set_once();
   leptos::mount::hydrate_body(App);
+}
+
+#[cfg(feature = "hydrate")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn mount_offline_app() {
+  console_error_panic_hook::set_once();
+  leptos::mount::mount_to_body(App);
 }

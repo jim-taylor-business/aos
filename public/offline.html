@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#000000">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="stylesheet" href="/pkg/aos.css">
+    <link rel="icon" href="/favicon.ico">
+    <title>Offline - AOS</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        background: #fff;
+        color: #172033;
+      }
+      body {
+        box-sizing: border-box;
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        padding: 2rem;
+        place-items: center;
+      }
+      main {
+        max-width: 32rem;
+        text-align: center;
+      }
+      h1 { color: #203f81; }
+      .button {
+        display: inline-block;
+        border-radius: 0.4rem;
+        padding: 0.7rem 1rem;
+        background: #203f81;
+        color: white;
+        text-decoration: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { background: #111827; color: #f3f4f6; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You're offline</h1>
+      <p>AOS is starting with saved content. Reconnect if this page remains or you don't see the item you want.</p>
+      <a href="/" class="button">Retry</a>
+    </main>
+    <script type="module" src="/offline-app.js"></script>
+  </body>
+</html>

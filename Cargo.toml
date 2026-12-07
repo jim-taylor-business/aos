@@ -51,7 +51,7 @@ serde = { version = "1", features = ["derive"] }
 serde_urlencoded = "0"
 serde_json = "1"
 cookie = "0"
-web-sys = { version = "0", features = ["Selection", "AbortController", "AbortSignal"] }
+web-sys = { version = "0", features = ["Selection", "AbortController", "AbortSignal", "Navigator", "Window"] }
 http = "1"
 pulldown-cmark = { branch = "deploy_demo", git = "https://github.com/jim-taylor-business/pulldown-cmark.git" }
 html-escape = "0"
