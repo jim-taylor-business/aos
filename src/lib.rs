@@ -25,9 +25,8 @@ use leptos::ev::selectionchange;
 use leptos_use_document::use_document;
 #[cfg(not(feature = "ssr"))]
 use leptos_use_event_listener::use_event_listener;
-use leptos_use_service_worker::UseServiceWorkerReturn;
 #[cfg(not(feature = "ssr"))]
-use leptos_use_service_worker::{UseServiceWorkerOptions, use_service_worker_with_options};
+use leptos_use_service_worker::{UseServiceWorkerOptions, UseServiceWorkerReturn, use_service_worker_with_options};
 
 pub fn html_template(options: LeptosOptions) -> impl IntoView {
   view! {
