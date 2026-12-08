@@ -99,7 +99,7 @@ pub fn User() -> impl IntoView {
           Err(e) => {
             #[cfg(not(feature = "ssr"))]
             loading.set(false);
-            error!("err {:#?}", e);
+            // error!("err {:#?}", e);
             new_pages.push((p, cache_key, t, Err(e)));
           }
         }
@@ -421,7 +421,7 @@ pub fn User() -> impl IntoView {
                   }
                   Err(e) => {
                     #[cfg(not(feature = "ssr"))] loading.set(false);
-                    error!("{:#?}", e);
+                    // error!("{:#?}", e);
                     view! { <Error description={t_string!(i18n, error_loading_posts).to_string()} error={e.clone()} on_retry_click={on_retry_click} /> }.into_any()
                   }
                 }

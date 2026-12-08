@@ -40,7 +40,7 @@ pub fn message_from_error(error: &LemmyAppError) -> String {
     LemmyAppErrorType::OfflineError => t_string!(i18n, offline).to_string(),
     LemmyAppErrorType::Unknown => t_string!(i18n, unknown).to_string(),
   };
-  error!("{}\n{:#?}", s, error);
+  // error!("{}\n{:#?}", s, error);
   s
 }
 

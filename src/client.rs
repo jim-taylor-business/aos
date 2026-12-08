@@ -379,7 +379,8 @@ mod client {
               }
             }
           }
-          let e = LemmyAppError { error_type: LemmyAppErrorType::OfflineError, content: String::from("") };
+          let e = LemmyAppError { error_type: LemmyAppErrorType::OfflineError, content: String::from(path) };
+          log!("{:#?}", e);
           Err(e)
         }
       })

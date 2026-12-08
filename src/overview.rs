@@ -593,7 +593,7 @@ pub fn Overview() -> impl IntoView {
                   }
                   Err(e) => {
                     #[cfg(not(feature = "ssr"))] loading.set(false);
-                    error!("{:#?}", e);
+                    // error!("{:#?}", e);
                     view! { <Error description={t_string!(i18n, error_loading_posts).to_string()} error={e} on_retry_click={on_retry_click} /> }.into_any()
                   }
                 }

@@ -473,7 +473,7 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
         }
       },
       Err(_) => {
-        error!("error decoding error - log and ignore in UI?");
+        // error!("error decoding error - log and ignore in UI?");
       }
     }
   }

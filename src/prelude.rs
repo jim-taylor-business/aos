@@ -784,7 +784,7 @@ pub fn navigate_internal_with_options(
     let destination_url = url.clone();
     spawn_local_scoped(async move {
       if reset_destination_scroll && let Err(err) = IndexedDb::save_scroll_position(destination_path, destination_query, 0).await {
-        error!("failed to reset destination scroll position: {err}");
+        // error!("failed to reset destination scroll position: {err}");
       }
       navigate(&destination_url, options);
     });
