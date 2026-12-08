@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "aos-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4S`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
@@ -50,17 +50,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // if (request.mode === "navigate") {
-  //   event.respondWith(fetch(request).catch(async () => {
-  //     const cache = await caches.open(CACHE_NAME);
-  //     const offlinePage = await cache.match(OFFLINE_URL);
-  //     if (!offlinePage) {
-  //       throw new Error("Offline fallback page is missing from the service worker cache.");
-  //     }
-  //     return offlinePage;
-  //   }));
-  //   return;
-  // }
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const offlinePage = await cache.match(OFFLINE_URL);
+      if (!offlinePage) {
+        throw new Error("Offline fallback page is missing from the service worker cache.");
+      }
+      return offlinePage;
+    }));
+    return;
+  }
 
   if (PRECACHED_PATHS.has(url.pathname)) {
     event.respondWith((async () => {
