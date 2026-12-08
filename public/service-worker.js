@@ -1,10 +1,8 @@
 const CACHE_PREFIX = "aos-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
-  "/offline-app.js",
-  "/register-service-worker.js",
   "/service-worker.js",
   "/manifest.json",
   "/favicon.ico",

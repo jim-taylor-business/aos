@@ -80,6 +80,7 @@ dependencies = [
  "leptos-use-event-listener",
  "leptos-use-intersection-observer",
  "leptos-use-scroll",
+ "leptos-use-service-worker",
  "leptos_axum",
  "leptos_i18n",
  "leptos_i18n_build",
@@ -2666,6 +2667,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "leptos-use-service-worker"
+version = "0.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad6c3526b873c8a5bfb2f5c65e24fd9314883a8a603bb728684f936cb4b5aa2b"
+dependencies = [
+ "default-struct-builder",
+ "leptos",
+ "leptos-use-window",
+ "send_wrapper",
+ "sendwrap-fn",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-js-macros",
+ "web-sys",
+]
+
+[[package]]
 name = "leptos-use-supported"
 version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2682,6 +2700,19 @@ checksum = "972c4e8abb142523c8ebb671843c8e2ca11aa7fbe73ea0e4d0e87ba05fdddadb"
 dependencies = [
  "leptos",
  "leptos-use-filters",
+]
+
+[[package]]
+name = "leptos-use-window"
+version = "0.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94da1738bef13de034a10539d8e81ccb87b0c69063b940c07de8511e5d1a990e"
+dependencies = [
+ "cfg-if",
+ "leptos",
+ "leptos-use-document",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

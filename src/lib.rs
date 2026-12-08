@@ -25,6 +25,8 @@ use leptos::ev::selectionchange;
 use leptos_use_document::use_document;
 #[cfg(not(feature = "ssr"))]
 use leptos_use_event_listener::use_event_listener;
+#[cfg(not(feature = "ssr"))]
+use leptos_use_service_worker::{UseServiceWorkerOptions, use_service_worker_with_options};
 
 pub fn html_template(options: LeptosOptions) -> impl IntoView {
   view! {
@@ -37,7 +39,6 @@ pub fn html_template(options: LeptosOptions) -> impl IntoView {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <HydrationScripts options />
-        <script src="/register-service-worker.js" defer></script>
       </head>
       <body>
         <App />
@@ -103,6 +104,11 @@ pub fn App() -> impl IntoView {
   // let visibility = use_document_visibility();
   // #[cfg(not(feature = "ssr"))]
   // provide_context(visibility);
+
+  #[cfg(not(feature = "ssr"))]
+  Effect::new(|_| {
+    let _ = use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js"));
+  });
 
   let on_online = move |b: bool| {
     move |_| {
@@ -246,11 +252,4 @@ pub fn App() -> impl IntoView {
 pub fn hydrate() {
   console_error_panic_hook::set_once();
   leptos::mount::hydrate_body(App);
-}
-
-#[cfg(feature = "hydrate")]
-#[wasm_bindgen::prelude::wasm_bindgen]
-pub fn mount_offline_app() {
-  console_error_panic_hook::set_once();
-  leptos::mount::mount_to_body(App);
 }

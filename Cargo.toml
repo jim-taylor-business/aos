@@ -32,6 +32,7 @@ leptos_router = { version = "~0.8" }
 leptos_i18n = { version = "~0.6", default-features = false, features = ["cookie"], optional = true }
 
 leptos-use-cookie = { version = "~0.20", optional = true }
+leptos-use-service-worker = { version = "~0.20", optional = true }
 leptos-use-document-visibility = { version = "~0.20", optional = true }
 leptos-use-intersection-observer = { version = "~0.20", optional = true }
 leptos-use-scroll = { version = "~0.20", optional = true }
@@ -99,6 +100,7 @@ csr = [
   "dep:leptos-use-document",
   "leptos_i18n/csr",
   "dep:leptos-use-cookie",
+  "dep:leptos-use-service-worker",
   "dep:wasm-bindgen",
   "dep:console_error_panic_hook",
   "dep:gloo-net",
@@ -115,6 +117,7 @@ hydrate = [
   "dep:leptos-use-document",
   "leptos_i18n/hydrate",
   "dep:leptos-use-cookie",
+  "dep:leptos-use-service-worker",
   "dep:wasm-bindgen",
   "dep:console_error_panic_hook",
   "dep:gloo-net",
