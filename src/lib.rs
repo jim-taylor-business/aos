@@ -25,6 +25,7 @@ use leptos::ev::selectionchange;
 use leptos_use_document::use_document;
 #[cfg(not(feature = "ssr"))]
 use leptos_use_event_listener::use_event_listener;
+use leptos_use_service_worker::UseServiceWorkerReturn;
 #[cfg(not(feature = "ssr"))]
 use leptos_use_service_worker::{UseServiceWorkerOptions, use_service_worker_with_options};
 
@@ -106,9 +107,13 @@ pub fn App() -> impl IntoView {
   // provide_context(visibility);
 
   #[cfg(not(feature = "ssr"))]
-  Effect::new(|_| {
-    let _ = use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js"));
-  });
+  let UseServiceWorkerReturn { .. } =
+    use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js").skip_waiting_message("skipWaiting"));
+
+  // #[cfg(not(feature = "ssr"))]
+  // Effect::new(|_| {
+  //   let _ = use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js"));
+  // });
 
   let on_online = move |b: bool| {
     move |_| {
