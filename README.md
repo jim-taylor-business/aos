@@ -168,8 +168,8 @@ viewed before will be recreated from the offline cache when you navigate back th
   it will be restored as you remember it.
 - **When the browser goes offline**, GET requests are answered from IndexedDB. If there is no cached copy, you get a
   warning with a Retry button instead of a blank page.
-- **The service worker precaches static app assets** and serves an offline page when navigation cannot
-  reach the server.
+- **The service worker precaches static app assets** and serves an offline app when app is not already loaded at the
+  requested URL in the browser.
 - **Writes pause** while offline, and resume when the connection returns.
 - **A successful vote, save or reply patches the cached post and listing in place**, so the feed you go back to is
   already up to date.
