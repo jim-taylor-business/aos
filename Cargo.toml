@@ -169,6 +169,7 @@ assets-dir = "public"
 site-addr = "0.0.0.0:1237"
 reload-port = 3001
 browserquery = "defaults"
+bin-target = "aos"
 bin-features = ["ssr"]
 bin-default-features = false
 lib-features = ["hydrate"]
