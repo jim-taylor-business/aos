@@ -154,7 +154,11 @@ pub fn App() -> impl IntoView {
   let ssr_site = Resource::new(
     move || (get_auth_cookie.get(), get_instance_cookie.get()),
     move |(auth, instance)| async move {
-      let key = GetCacheKey::new(GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) }, auth, instance);
+      let key = if online.get_untracked().0 {
+        GetCacheKey::new(GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) }, auth, instance)
+      } else {
+        GetCacheKey::new(GetSite { t: 0u64 }, auth, instance)
+      };
       let result: Result<GetSiteResponse, LemmyAppError> = { LemmyClient.get_site(key).await };
       match result {
         Ok(o) => Ok(o),

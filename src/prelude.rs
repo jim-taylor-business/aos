@@ -739,34 +739,36 @@ pub fn navigate_internal_with_options(
 
   #[cfg(not(feature = "ssr"))]
   {
-    if let Some(cache_entry) = navigation.cache_entry.as_ref() {
-      match cache_entry {
-        InternalCacheEntry::Posts(page, key) => {
-          expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>().update(|cache| {
-            cache.remove(&(*page, key.clone()));
-          });
-        }
-        InternalCacheEntry::Post(key) => {
-          expect_context::<RwSignal<BTreeMap<GetCacheKey<GetPost>, (i64, LemmyAppResult<GetPostResponse>)>>>().update(|cache| {
-            cache.remove(key);
-          });
-        }
-        InternalCacheEntry::Comments(key) => {
-          expect_context::<RwSignal<BTreeMap<GetCacheKey<GetComments>, (i64, LemmyAppResult<GetCommentsResponse>)>>>().update(|cache| {
-            cache.remove(key);
-          });
-        }
-        InternalCacheEntry::Search(page, key) => {
-          expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<Search>), (i64, LemmyAppResult<SearchResponse>)>>>().update(|cache| {
-            cache.remove(&(*page, key.clone()));
-          });
-        }
-        InternalCacheEntry::User(page, key) => {
-          expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPersonDetails>), (i64, LemmyAppResult<GetPersonDetailsResponse>)>>>().update(
-            |cache| {
+    if expect_context::<RwSignal<OnlineSetter>>().get_untracked().0 {
+      if let Some(cache_entry) = navigation.cache_entry.as_ref() {
+        match cache_entry {
+          InternalCacheEntry::Posts(page, key) => {
+            expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>().update(|cache| {
               cache.remove(&(*page, key.clone()));
-            },
-          );
+            });
+          }
+          InternalCacheEntry::Post(key) => {
+            expect_context::<RwSignal<BTreeMap<GetCacheKey<GetPost>, (i64, LemmyAppResult<GetPostResponse>)>>>().update(|cache| {
+              cache.remove(key);
+            });
+          }
+          InternalCacheEntry::Comments(key) => {
+            expect_context::<RwSignal<BTreeMap<GetCacheKey<GetComments>, (i64, LemmyAppResult<GetCommentsResponse>)>>>().update(|cache| {
+              cache.remove(key);
+            });
+          }
+          InternalCacheEntry::Search(page, key) => {
+            expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<Search>), (i64, LemmyAppResult<SearchResponse>)>>>().update(|cache| {
+              cache.remove(&(*page, key.clone()));
+            });
+          }
+          InternalCacheEntry::User(page, key) => {
+            expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPersonDetails>), (i64, LemmyAppResult<GetPersonDetailsResponse>)>>>().update(
+              |cache| {
+                cache.remove(&(*page, key.clone()));
+              },
+            );
+          }
         }
       }
     }
