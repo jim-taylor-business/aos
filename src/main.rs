@@ -2,11 +2,8 @@
 #![allow(warnings)]
 
 #[cfg(not(target_arch = "wasm32"))]
-use mimalloc::MiMalloc;
-
-#[cfg(not(target_arch = "wasm32"))]
 #[global_allocator]
-static GLOBAL: MiMalloc = MiMalloc;
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[cfg(feature = "ssr")]
 // #[tokio::main]
@@ -69,18 +66,18 @@ fn main() {
       if let Ok(listener) = tokio::net::TcpListener::bind(&bind_address).await {
         if let Ok(_a) = axum::serve(listener, service_router.into_make_service()).await {
         } else {
-          log!("server did not start");
+          error!("server did not start");
         }
       } else {
-        log!("listener did not bind");
+        error!("listener did not bind");
       }
     } else {
-      log!("configuration not found");
+      error!("configuration not found");
     }
   });
 }
 
-#[cfg(not(feature = "ssr"))]
+#[cfg(feature = "csr")]
 pub fn main() {
   use aos::*;
   use leptos::mount::mount_to_body;

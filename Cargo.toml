@@ -1,6 +1,6 @@
 [package]
 name = "aos"
-version = "0.19.21-1"
+version = "0.19.21-2"
 edition = "2024"
 
 [lib]

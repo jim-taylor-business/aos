@@ -105,14 +105,10 @@ pub fn App() -> impl IntoView {
   // #[cfg(not(feature = "ssr"))]
   // provide_context(visibility);
 
-  #[cfg(not(feature = "ssr"))]
+  // #[cfg(not(feature = "ssr"))]
+  #[cfg(not(any(debug_assertions, feature = "csr", feature = "ssr")))]
   let UseServiceWorkerReturn { .. } =
     use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js").skip_waiting_message("skipWaiting"));
-
-  // #[cfg(not(feature = "ssr"))]
-  // Effect::new(|_| {
-  //   let _ = use_service_worker_with_options(UseServiceWorkerOptions::default().script_url("/service-worker.js"));
-  // });
 
   let on_online = move |b: bool| {
     move |_| {
@@ -158,7 +154,6 @@ pub fn App() -> impl IntoView {
   let ssr_site = Resource::new(
     move || (get_auth_cookie.get(), get_instance_cookie.get()),
     move |(auth, instance)| async move {
-      log!("fetching site data for instance: {}", instance.clone().unwrap_or_default());
       let key = GetCacheKey::new(GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) }, auth, instance);
       let result: Result<GetSiteResponse, LemmyAppError> = { LemmyClient.get_site(key).await };
       match result {
