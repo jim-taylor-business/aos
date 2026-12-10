@@ -359,10 +359,8 @@ mod client {
             let o = serde_json::from_str::<Response>(&t).map_err(Into::into);
             if method == HttpType::Get {
               if let Ok(ref e) = o {
-                if let Ok(d) = IndexedDb::new().await {
-                  if let Some(key) = &cache_key {
-                    if let Ok(_c) = d.set(key, e).await {}
-                  }
+                if let Some(key) = &cache_key {
+                  if let Ok(_c) = IndexedDb::set(key, e).await {}
                 }
               }
             }
@@ -370,13 +368,9 @@ mod client {
           }
         } else {
           if method == HttpType::Get {
-            if let Ok(d) = IndexedDb::new().await {
-              let cached = if let Some(key) = &cache_key { d.get::<GetCacheKey<Form>, Response>(key).await } else { Ok(None) };
-              if let Ok(c) = cached {
-                if let Some(o) = c {
-                  return Ok(o);
-                }
-              }
+            let cached = if let Some(key) = &cache_key { IndexedDb::get::<GetCacheKey<Form>, Response>(key).await } else { Ok(None) };
+            if let Ok(Some(response)) = cached {
+              return Ok(response);
             }
           }
           let e = LemmyAppError { error_type: LemmyAppErrorType::OfflineError, content: String::from(path) };

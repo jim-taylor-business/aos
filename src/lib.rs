@@ -118,7 +118,8 @@ pub fn App() -> impl IntoView {
   let _offline_handle = window_event_listener_untyped("offline", on_online(false));
   let _online_handle = window_event_listener_untyped("online", on_online(true));
 
-  let listing_browser_cache: RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>> = RwSignal::new(BTreeMap::new());
+  let listing_browser_cache: RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>> =
+    RwSignal::new(BTreeMap::new());
   provide_context(listing_browser_cache);
   let post_browser_cache: RwSignal<BTreeMap<GetCacheKey<GetPost>, (i64, LemmyAppResult<GetPostResponse>)>> = RwSignal::new(BTreeMap::new());
   provide_context(post_browser_cache);

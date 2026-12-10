@@ -1,6 +1,7 @@
 [build]
 target = "Trunk.html"
 dist = "target/trunk-offline-dist"
+html_output = "offline.html"
 public_url = "/"
 release = true
 filehash = false

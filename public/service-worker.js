@@ -1,6 +1,6 @@
 const CACHE_PREFIX = "aos-static-";
 const CACHE_NAME = `${CACHE_PREFIX}v9`;
-const OFFLINE_URL = "/index.html";
+const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
   "/offline.js",

@@ -373,7 +373,7 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
                 }
               });
             });
-            let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>();
+            let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
             response_cache.update(|rc| {
               rc.iter_mut().for_each(|((_, cache_key), (_, cached_result))| {
                 if let Ok(w) = cached_result {
@@ -384,8 +384,9 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
                       let result_clone = cached_result.clone();
                       let cache_key = cache_key.clone();
                       spawn_local_scoped(async move {
-                        if let Ok(d) = IndexedDb::new().await {
-                          if let Ok(_c) = d.set::<GetPostsCacheKey, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await {}
+                        if let Ok(_c) =
+                          IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await
+                        {
                         }
                       });
                       break;

@@ -316,7 +316,7 @@ pub fn Error(
     let search = location.search.get();
     if search.is_empty() { pathname } else { format!("{pathname}?{search}") }
   };
-  error!("{:#?}", error);
+  // error!("{:#?}", error);
   let error_message = message_from_error(&error);
   view! {
     <div class="py-4 px-8 break-inside-avoid">

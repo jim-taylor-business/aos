@@ -14,7 +14,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
   let loading = RwSignal::new(true);
 
   let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
-  let listing_response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>();
+  let listing_response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
   let post_response_cache = expect_context::<RwSignal<BTreeMap<GetCacheKey<GetPost>, (i64, LemmyAppResult<GetPostResponse>)>>>();
   let comments_response_cache = expect_context::<RwSignal<BTreeMap<GetCacheKey<GetComments>, (i64, LemmyAppResult<GetCommentsResponse>)>>>();
   let ReadAuthCookie(get_auth_cookie) = expect_context::<ReadAuthCookie>();
@@ -371,13 +371,11 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
               #[cfg(not(feature = "ssr"))]
               spawn_local_scoped(async move {
                 let p = post_id;
-                if let Ok(d) = IndexedDb::new().await {
-                  if let Ok(Some(mut comment_ids)) = d.get::<i32, Vec<i32>>(&p.0).await {
-                    hidden_comments
-                      .update(|h| {
-                        h.append(&mut comment_ids);
-                      });
-                  }
+                if let Ok(Some(mut comment_ids)) = IndexedDb::get_post_closed_comments(p.0).await {
+                  hidden_comments
+                    .update(|h| {
+                      h.append(&mut comment_ids);
+                    });
                 }
               });
               hidden_comments

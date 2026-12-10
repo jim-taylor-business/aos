@@ -33,8 +33,6 @@ pub struct GetCacheKey<Form> {
   pub ban: bool,
 }
 
-pub type GetPostsCacheKey = GetCacheKey<GetPosts>;
-
 impl<Form> GetCacheKey<Form> {
   pub fn new(form: Form, auth: Option<String>, instance: Option<String>) -> Self {
     Self { form, auth, instance, ban: false }
@@ -250,7 +248,7 @@ pub struct IndexedDb {
 
 #[cfg(not(feature = "ssr"))]
 impl IndexedDb {
-  pub async fn new() -> Result<Self, IndexedDbError> {
+  async fn open() -> Result<Self, IndexedDbError> {
     let rexie = Rexie::builder("cache_v5")
       .version(1)
       .add_object_store(ObjectStore::new("post_closed_comments"))
@@ -263,31 +261,22 @@ impl IndexedDb {
   }
 }
 
-#[cfg(feature = "ssr")]
-impl IndexedDb {
-  pub async fn new() -> Result<Self, IndexedDbError> {
-    let i18n = use_i18n();
-    Err(IndexedDbError::Lemmy(LemmyAppError {
-      error_type: crate::errors::LemmyAppErrorType::Unknown,
-      content: t_string!(i18n, error_without_description).to_string(),
-    }))
-  }
-}
-
 #[cfg(not(feature = "ssr"))]
 impl IndexedDb {
   pub async fn save_scroll_position(path: String, query: String, position: i32) -> Result<(), IndexedDbError> {
-    let Ok(db) = Self::new().await else {
+    let key = ScrollPositionKey { path, query };
+    let Ok(()) = Self::set(&key, &position).await else {
       return Ok(());
     };
-    db.set(&ScrollPositionKey { path, query }, &position).await
+    Ok(())
   }
 
   pub async fn get_scroll_position(path: String, query: String) -> Result<Option<i32>, IndexedDbError> {
-    let Ok(db) = Self::new().await else {
+    let key = ScrollPositionKey { path, query };
+    let Ok(position) = Self::get(&key).await else {
       return Ok(None);
     };
-    db.get(&ScrollPositionKey { path, query }).await
+    Ok(position)
   }
 }
 
@@ -305,13 +294,23 @@ impl IndexedDb {
 #[cfg(not(feature = "ssr"))]
 impl IndexedDb {
   pub async fn get_comment_draft(comment_id: i32, draft: Draft) -> Result<Option<String>, IndexedDbError> {
-    let db = Self::new().await?;
-    db.get(&CommentDraftKey { comment_id, draft }).await
+    Self::get(&CommentDraftKey { comment_id, draft }).await
   }
 
   pub async fn set_comment_draft(comment_id: i32, draft: Draft, content: String) -> Result<(), IndexedDbError> {
-    let db = Self::new().await?;
-    db.set(&CommentDraftKey { comment_id, draft }, &content).await
+    Self::set(&CommentDraftKey { comment_id, draft }, &content).await
+  }
+
+  pub async fn del_comment_draft(comment_id: i32, draft: Draft) -> Result<(), IndexedDbError> {
+    Self::del(&CommentDraftKey { comment_id, draft }).await
+  }
+
+  pub async fn get_post_closed_comments(post_id: i32) -> Result<Option<Vec<i32>>, IndexedDbError> {
+    Self::get(&post_id).await
+  }
+
+  pub async fn set_post_closed_comments(post_id: i32, comment_ids: Vec<i32>) -> Result<(), IndexedDbError> {
+    Self::set(&post_id, &comment_ids).await
   }
 }
 
@@ -324,46 +323,66 @@ impl IndexedDb {
   pub async fn set_comment_draft(comment_id: i32, draft: Draft, content: String) -> Result<(), IndexedDbError> {
     Ok(())
   }
+
+  pub async fn del_comment_draft(comment_id: i32, draft: Draft) -> Result<(), IndexedDbError> {
+    Ok(())
+  }
+
+  pub async fn get_post_closed_comments(post_id: i32) -> Result<Option<Vec<i32>>, IndexedDbError> {
+    Ok(None)
+  }
+
+  pub async fn set_post_closed_comments(post_id: i32, comment_ids: Vec<i32>) -> Result<(), IndexedDbError> {
+    Ok(())
+  }
 }
 
 #[cfg(not(feature = "ssr"))]
 impl IndexedDb {
-  pub async fn get<Form, Response>(&self, key: &Form) -> Result<Option<Response>, IndexedDbError>
+  pub async fn get<Form, Response>(key: &Form) -> Result<Option<Response>, IndexedDbError>
   where
     Form: Serialize + Store,
     Response: DeserializeOwned,
   {
-    let transaction = self.rexie.transaction(&[key.store_name()], TransactionMode::ReadOnly)?;
-    let comments = transaction.store(key.store_name())?;
-    if let Some(comment_meta_value) = comments.get(serde_wasm_bindgen::to_value(&serde_json::to_string(key)?)?).await? {
-      Ok(Some(serde_wasm_bindgen::from_value::<Response>(comment_meta_value)?))
+    let database = Self::open().await?;
+    let transaction = database.rexie.transaction(&[key.store_name()], TransactionMode::ReadOnly)?;
+    let object_store = transaction.store(key.store_name())?;
+    let serialized_key = serde_json::to_string(key)?;
+    if let Some(stored_value) = object_store.get(serde_wasm_bindgen::to_value(&serialized_key)?).await? {
+      Ok(Some(serde_wasm_bindgen::from_value::<Response>(stored_value)?))
     } else {
+      log!("  FAILED : {:#?}", serialized_key);
       Ok(None)
     }
   }
 
-  pub async fn set<Form, Response>(&self, key: &Form, t: &Response) -> Result<(), IndexedDbError>
+  pub async fn set<Form, Response>(key: &Form, value: &Response) -> Result<(), IndexedDbError>
   where
     Form: Serialize + Store,
     Response: Serialize,
   {
-    let transaction = self.rexie.transaction(&[key.store_name()], TransactionMode::ReadWrite)?;
-    let posts = transaction.store(key.store_name())?;
-    let post_meta_value = serde_wasm_bindgen::to_value(t)?;
-    let post_meta_key = serde_wasm_bindgen::to_value(&serde_json::to_string(key)?)?;
-    let _id = posts.put(&post_meta_value, Some(&post_meta_key)).await?;
+    let database = Self::open().await?;
+    let transaction = database.rexie.transaction(&[key.store_name()], TransactionMode::ReadWrite)?;
+    let object_store = transaction.store(key.store_name())?;
+    let serialized_key = serde_json::to_string(key)?;
+    let stored_value = serde_wasm_bindgen::to_value(value)?;
+    let indexed_db_key = serde_wasm_bindgen::to_value(&serialized_key)?;
+    let _id = object_store.put(&stored_value, Some(&indexed_db_key)).await?;
     transaction.done().await?;
+    log!("CACHED : {:#?}", serialized_key);
     Ok(())
   }
 
-  pub async fn del<Form>(&self, key: &Form) -> Result<(), IndexedDbError>
+  pub async fn del<Form>(key: &Form) -> Result<(), IndexedDbError>
   where
     Form: Serialize + Store,
   {
-    let transaction = self.rexie.transaction(&[key.store_name()], TransactionMode::ReadWrite)?;
-    let posts = transaction.store(key.store_name())?;
-    let post_meta_key = serde_wasm_bindgen::to_value(&serde_json::to_string(key)?)?;
-    let _id = posts.delete(post_meta_key).await?;
+    let database = Self::open().await?;
+    let transaction = database.rexie.transaction(&[key.store_name()], TransactionMode::ReadWrite)?;
+    let object_store = transaction.store(key.store_name())?;
+    let serialized_key = serde_json::to_string(key)?;
+    let indexed_db_key = serde_wasm_bindgen::to_value(&serialized_key)?;
+    let _id = object_store.delete(indexed_db_key).await?;
     transaction.done().await?;
     Ok(())
   }
@@ -371,7 +390,7 @@ impl IndexedDb {
 
 #[cfg(feature = "ssr")]
 impl IndexedDb {
-  pub async fn get<Form, Response>(&self, key: &Form) -> Result<Option<Response>, IndexedDbError>
+  pub async fn get<Form, Response>(key: &Form) -> Result<Option<Response>, IndexedDbError>
   where
     Form: Serialize + Store,
     Response: DeserializeOwned,
@@ -379,7 +398,7 @@ impl IndexedDb {
     Ok(None)
   }
 
-  pub async fn set<Form, Response>(&self, key: &Form, t: &Response) -> Result<(), IndexedDbError>
+  pub async fn set<Form, Response>(key: &Form, value: &Response) -> Result<(), IndexedDbError>
   where
     Form: Serialize + Store,
     Response: Serialize,
@@ -387,7 +406,7 @@ impl IndexedDb {
     Ok(())
   }
 
-  pub async fn del<Form>(&self, key: &Form) -> Result<(), IndexedDbError>
+  pub async fn del<Form>(key: &Form) -> Result<(), IndexedDbError>
   where
     Form: Serialize + Store,
   {

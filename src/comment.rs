@@ -17,10 +17,8 @@ pub fn Comments(comments: Signal<Vec<CommentView>>, post_id: Signal<Option<i32>>
   #[cfg(not(feature = "ssr"))]
   spawn_local_scoped(async move {
     if let Some(p) = post_id.get() {
-      if let Ok(d) = IndexedDb::new().await {
-        if let Ok(Some(comment_ids)) = d.get::<i32, Vec<i32>>(&p).await {
-          hidden_comments.set(comment_ids);
-        }
+      if let Ok(Some(comment_ids)) = IndexedDb::get_post_closed_comments(p).await {
+        hidden_comments.set(comment_ids);
       }
     }
   });
@@ -93,9 +91,7 @@ pub fn Comment(
     #[cfg(not(feature = "ssr"))]
     spawn_local_scoped(async move {
       if let Some(p) = post_id.get() {
-        if let Ok(d) = IndexedDb::new().await {
-          if let Ok(_) = d.set(&p, &hidden_comments.get()).await {}
-        }
+        if let Ok(_) = IndexedDb::set_post_closed_comments(p, hidden_comments.get()).await {}
       }
     });
   };
@@ -107,9 +103,7 @@ pub fn Comment(
     #[cfg(not(feature = "ssr"))]
     spawn_local_scoped(async move {
       if let Some(p) = post_id.get() {
-        if let Ok(d) = IndexedDb::new().await {
-          if let Ok(_) = d.set(&p, &hidden_comments.get()).await {}
-        }
+        if let Ok(_) = IndexedDb::set_post_closed_comments(p, hidden_comments.get()).await {}
       }
     });
   };
@@ -344,7 +338,7 @@ pub fn Comment(
           comment_view.update(|v| {
             v.counts.child_count = v.counts.child_count + 1;
           });
-          let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>();
+          let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
           response_cache.update(|rc| {
             rc.iter_mut().for_each(move |((_, cache_key), (_, cached_result))| {
               if let Ok(w) = cached_result {
@@ -355,8 +349,9 @@ pub fn Comment(
                     let result_clone = cached_result.clone();
                     let cache_key = cache_key.clone();
                     spawn_local_scoped(async move {
-                      if let Ok(d) = IndexedDb::new().await {
-                        if let Ok(_c) = d.set::<GetPostsCacheKey, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await {}
+                      if let Ok(_c) =
+                        IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await
+                      {
                       }
                     });
                     break;
@@ -365,9 +360,7 @@ pub fn Comment(
               }
             });
           });
-          if let Ok(d) = IndexedDb::new().await {
-            if let Ok(_c) = d.del(&CommentDraftKey { comment_id: comment_view.get().comment.id.0, draft: Draft::Reply }).await {}
-          }
+          if let Ok(_c) = IndexedDb::del_comment_draft(comment_view.get().comment.id.0, Draft::Reply).await {}
         }
         Err(e) => {
           error.set(Some(e));
@@ -388,9 +381,7 @@ pub fn Comment(
       match result {
         Ok(_o) => {
           edit_show.set(false);
-          if let Ok(d) = IndexedDb::new().await {
-            if let Ok(_c) = d.del(&CommentDraftKey { comment_id: comment_view.get().comment.id.0, draft: Draft::Edit }).await {}
-          }
+          if let Ok(_c) = IndexedDb::del_comment_draft(comment_view.get().comment.id.0, Draft::Edit).await {}
         }
         Err(e) => {
           error.set(Some(e));

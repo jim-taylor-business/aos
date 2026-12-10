@@ -44,7 +44,7 @@ pub fn Overview() -> impl IntoView {
   let ssr_page = move || endpoint.get().listing_query().and_then(|query| query.page.clone()).unwrap_or_default();
   let ssr_bans = move || endpoint.get().listing_query().and_then(|query| query.bans.clone()).unwrap_or_default();
 
-  let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>();
+  let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
   let next_page_cursor: RwSignal<(usize, Option<PaginationCursor>)> = RwSignal::new((0, None));
 
   let loading = RwSignal::new(false);
@@ -102,14 +102,10 @@ pub fn Overview() -> impl IntoView {
   let _scroll = use_scroll_with_options(on_scroll_element, UseScrollOptions::default().on_scroll(on_scroll));
 
   #[cfg(not(feature = "ssr"))]
-  fn load_cache(key: GetPostsCacheKey) -> impl Future<Output = Result<GetPostsResponse, LemmyAppError>> {
+  fn load_cache(key: GetCacheKey<GetPosts>) -> impl Future<Output = Result<GetPostsResponse, LemmyAppError>> {
     SendWrapper::new(async move {
-      if let Ok(d) = IndexedDb::new().await {
-        if let Ok(c) = d.get::<GetPostsCacheKey, Result<GetPostsResponse, LemmyAppError>>(&key).await {
-          if let Some(r) = c { r } else { Err(LemmyAppError { error_type: LemmyAppErrorType::Unknown, content: "".to_owned() }) }
-        } else {
-          Err(LemmyAppError { error_type: LemmyAppErrorType::Unknown, content: "".to_owned() })
-        }
+      if let Ok(Some(cached_response)) = IndexedDb::get::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&key).await {
+        cached_response
       } else {
         Err(LemmyAppError { error_type: LemmyAppErrorType::Unknown, content: "".to_owned() })
       }
@@ -139,7 +135,7 @@ pub fn Overview() -> impl IntoView {
       loading.set(true);
 
       let rc = response_cache.get_untracked();
-      let mut new_pages: Vec<(usize, GetPostsCacheKey, i64, LemmyAppResult<GetPostsResponse>, bool, bool)> = vec![];
+      let mut new_pages: Vec<(usize, GetCacheKey<GetPosts>, i64, LemmyAppResult<GetPostsResponse>, bool, bool)> = vec![];
       if pages.len() == 0 {
         pages = vec![(0usize, "".to_owned())];
       }
@@ -160,7 +156,7 @@ pub fn Overview() -> impl IntoView {
           show_nsfw: Some(nsfw),
           show_read: Some(true),
         };
-        let cache_key = GetPostsCacheKey { form: form.clone(), auth: auth.clone(), instance: instance.clone(), ban };
+        let cache_key = GetCacheKey::<GetPosts> { form: form.clone(), auth: auth.clone(), instance: instance.clone(), ban };
 
         #[cfg(not(feature = "ssr"))]
         if let Some((timestamp, Ok(response))) = rc.get(&(page_index, cache_key.clone())) {
@@ -455,9 +451,7 @@ pub fn Overview() -> impl IntoView {
                       let cache_key = cache_key.clone();
                       spawn_local_scoped(async move {
                         if !csr_cache_render {
-                          if let Ok(d) = IndexedDb::new().await {
-                            if let Ok(_c) = d.set::<GetPostsCacheKey, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await {}
-                          }
+                          if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await {}
                           response_cache
                             .update(move |rc| {
                               rc.insert((page_index, cache_key), (timestamp, result_clone));

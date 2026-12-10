@@ -1,4 +1,4 @@
-pub use crate::db::{CommentDraft, CommentDraftKey, Draft, GetCacheKey, GetPostsCacheKey, IndexedDb, IndexedDbError, ScrollPositionKey, Store};
+pub use crate::db::{CommentDraft, CommentDraftKey, Draft, GetCacheKey, IndexedDb, IndexedDbError, ScrollPositionKey, Store};
 pub use crate::i18n::*;
 pub use crate::icon::Icon;
 pub use crate::{App, html_template};
@@ -620,7 +620,7 @@ pub struct InternalNavigation {
 
 #[derive(Clone, Debug)]
 pub enum InternalCacheEntry {
-  Posts(usize, GetPostsCacheKey),
+  Posts(usize, GetCacheKey<GetPosts>),
   Post(GetCacheKey<GetPost>),
   Comments(GetCacheKey<GetComments>),
   Search(usize, GetCacheKey<Search>),
@@ -642,7 +642,7 @@ pub fn internal_posts_cache_entry(
   };
   Some(InternalCacheEntry::Posts(
     0,
-    GetPostsCacheKey {
+    GetCacheKey::<GetPosts> {
       form: GetPosts {
         type_: Some(list),
         sort: Some(sort),
@@ -743,7 +743,7 @@ pub fn navigate_internal_with_options(
       if let Some(cache_entry) = navigation.cache_entry.as_ref() {
         match cache_entry {
           InternalCacheEntry::Posts(page, key) => {
-            expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>().update(|cache| {
+            expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>().update(|cache| {
               cache.remove(&(*page, key.clone()));
             });
           }

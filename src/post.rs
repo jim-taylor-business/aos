@@ -25,7 +25,7 @@ pub fn Post() -> impl IntoView {
 
   let ReadAuthCookie(get_auth_cookie) = expect_context::<ReadAuthCookie>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
-  let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetPostsCacheKey), (i64, LemmyAppResult<GetPostsResponse>)>>>();
+  let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
 
   let post_resource = Resource::new(
     move || (post_id.get(), get_auth_cookie.get(), get_instance_cookie.get()),
@@ -102,9 +102,7 @@ pub fn Post() -> impl IntoView {
             reply_show.update(|b| {
               *b = b.map(|b| !b);
             });
-            if let Ok(d) = IndexedDb::new().await {
-              if let Ok(_c) = d.del(&CommentDraftKey { comment_id: id, draft: Draft::Post }).await {}
-            }
+            if let Ok(_c) = IndexedDb::del_comment_draft(id, Draft::Post).await {}
           }
           Err(e) => {
             error.set(Some(e));
@@ -190,6 +188,11 @@ pub fn Post() -> impl IntoView {
                   Some(Some(Ok((form, response)))) => {
                     #[cfg(not(feature = "ssr"))]
                     {
+                      let post_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
+                      let post_cache_value: Result<GetPostResponse, LemmyAppError> = Ok(response.clone());
+                      spawn_local_scoped(async move {
+                        let _ = IndexedDb::set::<GetCacheKey<GetPost>, Result<GetPostResponse, LemmyAppError>>(&post_cache_key, &post_cache_value).await;
+                      });
                       let response_clone = response.clone();
                       let post_view = RwSignal::new(response_clone.post_view.clone());
                       spawn_local_scoped(async move {
@@ -205,9 +208,7 @@ pub fn Post() -> impl IntoView {
                                       let result_clone = cached_result.clone();
                                       let cache_key = cache_key.clone();
                                       spawn_local_scoped(async move {
-                                        if let Ok(d) = IndexedDb::new().await {
-                                          let _ = d.set::<GetPostsCacheKey, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await;
-                                        }
+                                        let _ = IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await;
                                       });
                                       break;
                                     }
@@ -489,6 +490,16 @@ pub fn Post() -> impl IntoView {
                   .map(|(form, response)| {
                     #[cfg(not(feature = "ssr"))]
                     {
+                        let comments_cache_key =
+                          GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
+                        let comments_cache_value: Result<GetCommentsResponse, LemmyAppError> = Ok(response.clone());
+                        spawn_local_scoped(async move {
+                          let _ = IndexedDb::set::<GetCacheKey<GetComments>, Result<GetCommentsResponse, LemmyAppError>>(
+                            &comments_cache_key,
+                            &comments_cache_value,
+                          )
+                          .await;
+                        });
                       let iw = window().inner_width().ok().map(|b| b.as_f64().unwrap_or(0.0)).unwrap_or(0.0);
                       if iw > 768f64 {
                         if let Some(c) = cancel_handle.get_untracked() {
