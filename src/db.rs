@@ -217,7 +217,7 @@ impl Store for GetPersonDetails {
   }
 }
 
-impl Store for crate::client::GetSite {
+impl Store for GetSite {
   fn store_name(&self) -> &'static str {
     "query_gets"
   }

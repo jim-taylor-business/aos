@@ -369,6 +369,7 @@ mod client {
         } else {
           if method == HttpType::Get {
             let cached = if let Some(key) = &cache_key { IndexedDb::get::<GetCacheKey<Form>, Response>(key).await } else { Ok(None) };
+            log!("     GOT CACHED : {:#?}", cached);
             if let Ok(Some(response)) = cached {
               return Ok(response);
             }
