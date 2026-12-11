@@ -155,6 +155,7 @@ pub fn App() -> impl IntoView {
   let ssr_site = Resource::new(
     move || (get_auth_cookie.get(), get_instance_cookie.get()),
     move |(auth, instance)| async move {
+      log!("ONLINE {}", online.get_untracked().0);
       let key = if online.get_untracked().0 {
         GetCacheKey::new(GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) }, auth, instance)
       } else {
