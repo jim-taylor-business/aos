@@ -189,9 +189,9 @@ pub fn Post() -> impl IntoView {
                     #[cfg(not(feature = "ssr"))]
                     {
                       let post_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
-                      let post_cache_value: Result<GetPostResponse, LemmyAppError> = Ok(response.clone());
+                      let post_cache_value = response.clone();
                       spawn_local_scoped(async move {
-                        let _ = IndexedDb::set::<GetCacheKey<GetPost>, Result<GetPostResponse, LemmyAppError>>(&post_cache_key, &post_cache_value).await;
+                        let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
                       });
                       let response_clone = response.clone();
                       let post_view = RwSignal::new(response_clone.post_view.clone());
@@ -205,10 +205,10 @@ pub fn Post() -> impl IntoView {
                                   for p in w.posts.iter_mut() {
                                     if p.post.id.0 == id {
                                       *p = post_view.get();
-                                      let result_clone = cached_result.clone();
+                                      let result_clone = w.clone();
                                       let cache_key = cache_key.clone();
                                       spawn_local_scoped(async move {
-                                        let _ = IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await;
+                                        let _ = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await;
                                       });
                                       break;
                                     }
@@ -492,9 +492,9 @@ pub fn Post() -> impl IntoView {
                     {
                         let comments_cache_key =
                           GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
-                        let comments_cache_value: Result<GetCommentsResponse, LemmyAppError> = Ok(response.clone());
+                        let comments_cache_value = response.clone();
                         spawn_local_scoped(async move {
-                          let _ = IndexedDb::set::<GetCacheKey<GetComments>, Result<GetCommentsResponse, LemmyAppError>>(
+                          let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(
                             &comments_cache_key,
                             &comments_cache_value,
                           )

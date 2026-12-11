@@ -104,8 +104,8 @@ pub fn Overview() -> impl IntoView {
   #[cfg(not(feature = "ssr"))]
   fn load_cache(key: GetCacheKey<GetPosts>) -> impl Future<Output = Result<GetPostsResponse, LemmyAppError>> {
     SendWrapper::new(async move {
-      if let Ok(Some(cached_response)) = IndexedDb::get::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&key).await {
-        cached_response
+      if let Ok(Some(cached_response)) = IndexedDb::get::<GetCacheKey<GetPosts>, GetPostsResponse>(&key).await {
+        Ok(cached_response)
       } else {
         Err(LemmyAppError { error_type: LemmyAppErrorType::Unknown, content: "".to_owned() })
       }
@@ -448,14 +448,14 @@ pub fn Overview() -> impl IntoView {
                   Ok(ref o) => {
                     #[cfg(not(feature = "ssr"))]
                     {
-                      let result_clone = result.clone();
+                      let result_clone = o.clone();
                       let cache_key = cache_key.clone();
                       spawn_local_scoped(async move {
                         if !csr_cache_render {
-                          if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await {}
+                          if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await {}
                           response_cache
                             .update(move |rc| {
-                              rc.insert((page_index, cache_key), (timestamp, result_clone));
+                              rc.insert((page_index, cache_key), (timestamp, Ok(result_clone)));
                             });
                         }
                       });

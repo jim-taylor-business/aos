@@ -381,13 +381,10 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
                   for p in w.posts.iter_mut() {
                     if p.post.id.0 == id {
                       *p = post_view.get();
-                      let result_clone = cached_result.clone();
+                      let result_clone = w.clone();
                       let cache_key = cache_key.clone();
                       spawn_local_scoped(async move {
-                        if let Ok(_c) =
-                          IndexedDb::set::<GetCacheKey<GetPosts>, Result<GetPostsResponse, LemmyAppError>>(&cache_key, &result_clone).await
-                        {
-                        }
+                        if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await {}
                       });
                       break;
                     }
