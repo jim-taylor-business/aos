@@ -56,9 +56,6 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
       const offlinePage = await cache.match(OFFLINE_URL);
-      if (!offlinePage) {
-        throw new Error("Offline fallback page is missing from the service worker cache.");
-      }
       return offlinePage;
     }));
     return;

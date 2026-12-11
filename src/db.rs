@@ -349,9 +349,10 @@ impl IndexedDb {
     let object_store = transaction.store(key.store_name())?;
     let serialized_key = serde_json::to_string(key)?;
     if let Some(stored_value) = object_store.get(serde_wasm_bindgen::to_value(&serialized_key)?).await? {
+      log!("    SUCCEEDED : {:#?}", serialized_key);
       Ok(Some(serde_wasm_bindgen::from_value::<Response>(stored_value)?))
     } else {
-      log!("  FAILED : {:#?}", serialized_key);
+      log!("    FAILED : {:#?}", serialized_key);
       Ok(None)
     }
   }
@@ -365,8 +366,8 @@ impl IndexedDb {
     let transaction = database.rexie.transaction(&[key.store_name()], TransactionMode::ReadWrite)?;
     let object_store = transaction.store(key.store_name())?;
     let serialized_key = serde_json::to_string(key)?;
-    let stored_value = serde_wasm_bindgen::to_value(value)?;
     let indexed_db_key = serde_wasm_bindgen::to_value(&serialized_key)?;
+    let stored_value = serde_wasm_bindgen::to_value(value)?;
     let _id = object_store.put(&stored_value, Some(&indexed_db_key)).await?;
     transaction.done().await?;
     log!("CACHED : {:#?}", serialized_key);

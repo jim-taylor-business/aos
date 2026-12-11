@@ -533,7 +533,6 @@ pub fn TopNav(
             get_instance_cookie.get_untracked(),
           );
           spawn_local_scoped(async move {
-            log!("CACHING : {:#?}", serde_json::to_string(&cache_key));
             if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetSite>, Result<GetSiteResponse, LemmyAppError>>(&cache_key, &Ok(site_response)).await {}
           });
         }
