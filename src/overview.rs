@@ -242,14 +242,15 @@ pub fn Overview() -> impl IntoView {
 
   let on_retry_site_click = move |e: MouseEvent| {
     e.prevent_default();
-    spawn_local_scoped(async move {
-      let key = GetCacheKey::new(
-        GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) },
-        get_auth_cookie.get_untracked(),
-        get_instance_cookie.get_untracked(),
-      );
-      let _ = LemmyClient.get_site(key).await;
-    });
+    ssr_site.refetch();
+    // spawn_local_scoped(async move {
+    // let key = GetCacheKey::new(
+    //   GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) },
+    //   get_auth_cookie.get_untracked(),
+    //   get_instance_cookie.get_untracked(),
+    // );
+    // let _ = LemmyClient.get_site(key).await;
+    // });
   };
 
   #[cfg(not(feature = "ssr"))]
