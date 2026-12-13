@@ -55,7 +55,7 @@ pub fn TopNav(
   #[prop(optional, into)] lost_path: Option<RwSignal<String>>,
 ) -> impl IntoView {
   let i18n = use_i18n();
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
 
   let ReadAuthCookie(get_auth_cookie) = expect_context::<ReadAuthCookie>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
@@ -526,20 +526,22 @@ pub fn TopNav(
       {move || {
         let site = ssr_site.get();
         #[cfg(not(feature = "ssr"))]
-        if let Some(Ok(site_response)) = site.clone() {
+        if let Some((Ok(site_response), inline_cache)) = site.clone() {
           let cache_key = GetCacheKey::new(
             GetSite { t: 0 },
             get_auth_cookie.get_untracked(),
             get_instance_cookie.get_untracked(),
           );
           spawn_local_scoped(async move {
-            if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetSite>, GetSiteResponse>(&cache_key, &site_response).await {}
+            if inline_cache {
+              if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetSite>, GetSiteResponse>(&cache_key, &site_response).await {}
+            }
           });
         }
 
-        let site_details = Memo::new(move |_| if let Some(Ok(s)) = ssr_site.get() { s.site_view.site.name.clone() } else { String::new() });
-        let icon_details = Memo::new(move |_| { if let Some(Ok(s)) = ssr_site.get() { Some(s.site_view.site.icon.clone()) } else { None } });
-        let logged_in = Memo::new(move |_| { if let Some(Ok(GetSiteResponse { my_user: Some(m), .. })) = ssr_site.get() { true } else { false } });
+        let site_details = Memo::new(move |_| if let Some((Ok(s), _)) = ssr_site.get() { s.site_view.site.name.clone() } else { String::new() });
+        let icon_details = Memo::new(move |_| { if let Some((Ok(s), _)) = ssr_site.get() { Some(s.site_view.site.icon.clone()) } else { None } });
+        let logged_in = Memo::new(move |_| { if let Some((Ok(GetSiteResponse { my_user: Some(m), .. }), _)) = ssr_site.get() { true } else { false } });
 
         view! {
           <nav class="flex flex-row py-0 navbar">

@@ -53,7 +53,7 @@ pub fn Comment(
   selected_drag_offset: RwSignal<(usize, f64, i32)>,
 ) -> impl IntoView {
   let i18n = use_i18n();
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let online = expect_context::<RwSignal<OnlineSetter>>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
   let ReadAuthCookie(get_auth_cookie) = expect_context::<ReadAuthCookie>();
@@ -593,7 +593,7 @@ pub fn Comment(
         </Show>
         <Transition fallback={|| {}}>
           {move || {
-            let languages = Memo::new(move |_| if let Some(Ok(GetSiteResponse { all_languages: l, .. })) = ssr_site.get() { l } else { vec![] });
+            let languages = Memo::new(move |_| if let Some((Ok(GetSiteResponse { all_languages: l, .. }), _)) = ssr_site.get() { l } else { vec![] });
             view! {
               <div
                 lang={move || languages.get().get(comment_view.get().comment.language_id.0.abs() as usize).map(|l| if l.id.0 == 0 { "".into() } else { l.code.clone() } )}
@@ -607,7 +607,7 @@ pub fn Comment(
             <Transition fallback={|| {}}>
               {move || {
                 match ssr_site.get() {
-                  Some(Ok(s)) => {
+                  Some((Ok(s), _)) => {
                     {
                       let is_user = s.my_user.is_some();
                       let logged_in = Memo::new(move |_| { is_user });

@@ -49,7 +49,7 @@ pub fn Overview() -> impl IntoView {
 
   let loading = RwSignal::new(false);
   let error = RwSignal::new(None::<LemmyAppError>);
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
 
   let intersection_element = NodeRef::<Div>::new();
   let on_scroll_element = NodeRef::<Div>::new();
@@ -286,11 +286,11 @@ pub fn Overview() -> impl IntoView {
           <Transition fallback={|| {}}>
             {move || {
               match ssr_site.get() {
-                Some(Err(e)) => {
+                Some((Err(e), _)) => {
                   view! { <Error description={t_string!(i18n, error_loading_site).to_string()} error={e} on_retry_click={on_retry_site_click} /> }
                     .into_any()
                 }
-                Some(Ok(_s)) => view! {}.into_any(),
+                Some((Ok(_s), _)) => view! {}.into_any(),
                 _ => view! {}.into_any(),
               }
             }}
@@ -445,7 +445,7 @@ pub fn Overview() -> impl IntoView {
             }}
           </Transition>
           <Transition fallback={|| {}}>
-            <For each={move || post_list_resource.get().unwrap_or(vec![])} key={|(_, cache_key, timestamp, _, _, _)| {
+            <For each={move || post_list_resource.get().unwrap_or(vec![])} key={|(_, cache_key, timestamp, _, _, _, _)| {
               (cache_key.form.clone(), *timestamp, cache_key.auth.clone(), cache_key.instance.clone(), cache_key.ban)
             }} let:p>
               {

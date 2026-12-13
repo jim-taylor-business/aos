@@ -156,16 +156,22 @@ pub fn App() -> impl IntoView {
     move || (get_auth_cookie.get(), get_instance_cookie.get()),
     move |(auth, instance)| async move {
       log!("ONLINE {}", online.get_untracked().0);
+      #[cfg(feature = "ssr")]
+      let inline_cache = true;
+      #[cfg(not(feature = "ssr"))]
+      let inline_cache = false;
+
       let key = if online.get_untracked().0 {
         GetCacheKey::new(GetSite { t: u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0) }, auth, instance)
       } else {
         GetCacheKey::new(GetSite { t: 0u64 }, auth, instance)
       };
       let result: Result<GetSiteResponse, LemmyAppError> = { LemmyClient.get_site(key).await };
-      match result {
+      let result = match result {
         Ok(o) => Ok(o),
         Err(e) => Err(e),
-      }
+      };
+      (result, inline_cache)
     },
   );
 
@@ -194,7 +200,7 @@ pub fn App() -> impl IntoView {
           ssr_site
             .get()
             .map(|s| {
-              match s {
+              match s.0 {
                 Ok(site) => {
                   if let Some(d) = site.site_view.site.description {
                     view! {

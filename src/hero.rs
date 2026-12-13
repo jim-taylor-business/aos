@@ -13,7 +13,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
   let content = RwSignal::new(String::default());
   let loading = RwSignal::new(true);
 
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let listing_response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
   let post_response_cache = expect_context::<RwSignal<BTreeMap<GetCacheKey<GetPost>, (i64, LemmyAppResult<GetPostResponse>)>>>();
   let comments_response_cache = expect_context::<RwSignal<BTreeMap<GetCacheKey<GetComments>, (i64, LemmyAppResult<GetCommentsResponse>)>>>();
@@ -23,6 +23,11 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
   let post_resource = Resource::new(
     move || (post_id, get_auth_cookie.get(), get_instance_cookie.get()),
     move |(id, auth, instance)| async move {
+      #[cfg(feature = "ssr")]
+      let inline_cache = true;
+      #[cfg(not(feature = "ssr"))]
+      let inline_cache = false;
+
       let form = GetPost { id: Some(id), comment_id: None };
       let rc = post_response_cache.get_untracked();
       let key = GetCacheKey { form: form.clone(), auth, instance, ban: false };
@@ -36,7 +41,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
       };
       loading.set(false);
       match result {
-        Ok(o) => Some(Ok((form, o))),
+        Ok(o) => Some(Ok((form, o, inline_cache))),
         Err(e) => Some(Err(e)),
       }
     },
@@ -45,6 +50,11 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
   let comments_resource = Resource::new(
     move || (post_id, ssr_sort(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(post_id, sort_type, auth, instance)| async move {
+      #[cfg(feature = "ssr")]
+      let inline_cache = true;
+      #[cfg(not(feature = "ssr"))]
+      let inline_cache = false;
+
       let form = GetComments {
         post_id: Some(post_id),
         community_id: None,
@@ -70,7 +80,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
         LemmyClient.get_comments(key.clone()).await
       };
       match result {
-        Ok(o) => Some((form, o)),
+        Ok(o) => Some((form, o, inline_cache)),
         Err(_e) => None,
       }
     },
@@ -119,7 +129,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
               }
                 .into_any()
             }
-            Some(Some(Ok((form, response)))) => {
+            Some(Some(Ok((form, response, inline_cache)))) => {
               #[cfg(not(feature = "ssr"))]
               {
                 // let response_clone = response.clone();
@@ -133,7 +143,9 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                 let post_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
                 let post_cache_value = response.clone();
                 spawn_local_scoped(async move {
-                  let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
+                  if inline_cache {
+                    let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
+                  }
                 // });
                 // spawn_local_scoped(async move {
                   post_response_cache
@@ -172,7 +184,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                   })
                   .filter(|attribution| !attribution.is_empty())
               });
-              let languages = Memo::new(move |_| if let Some(Ok(GetSiteResponse { all_languages: l, .. })) = ssr_site.get() { l } else { vec![] });
+              let languages = Memo::new(move |_| if let Some((Ok(GetSiteResponse { all_languages: l, .. }), _)) = ssr_site.get() { l } else { vec![] });
 
               view! {
                 <div class="break-inside-avoid">
@@ -350,7 +362,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
           comments_resource
             .get()
             .unwrap_or(None)
-            .map(|(form, response)| {
+            .map(|(form, response, inline_cache)| {
               #[cfg(not(feature = "ssr"))]
               {
                 // let response_clone = response.clone();
@@ -364,7 +376,9 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                 let comments_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
                 let comments_cache_value = response.clone();
                 spawn_local_scoped(async move {
-                  let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(&comments_cache_key, &comments_cache_value).await;
+                  if inline_cache {
+                    let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(&comments_cache_key, &comments_cache_value).await;
+                  }
                   comments_response_cache
                     .update(move |rc| {
                       rc.insert(comments_cache_key, (0, Ok(comments_cache_value)));

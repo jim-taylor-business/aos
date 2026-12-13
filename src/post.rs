@@ -9,7 +9,7 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 pub fn Post() -> impl IntoView {
   let _route_endpoint = InternalEndpoint::new(Post, InternalEndpointRoute::Post);
   let i18n = use_i18n();
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let endpoint = use_internal_endpoint();
 
   let post_id = Signal::derive(move || endpoint.get().post_id().and_then(|id| id.parse::<i32>().ok()));
@@ -32,6 +32,11 @@ pub fn Post() -> impl IntoView {
   let post_resource = Resource::new(
     move || (post_id.get(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(id_string, auth, instance)| async move {
+      #[cfg(feature = "ssr")]
+      let inline_cache = true;
+      #[cfg(not(feature = "ssr"))]
+      let inline_cache = false;
+
       if let Some(id) = id_string {
         let form = GetPost { id: Some(PostId(id)), comment_id: None };
         let key = GetCacheKey::new(form.clone(), auth, instance);
@@ -39,7 +44,7 @@ pub fn Post() -> impl IntoView {
         loading.set(true);
         let result = LemmyClient.get_post(key).await;
         match result {
-          Ok(o) => Some(Ok((form, o))),
+          Ok(o) => Some(Ok((form, o, inline_cache))),
           Err(e) => Some(Err(e)),
         }
       } else {
@@ -51,6 +56,11 @@ pub fn Post() -> impl IntoView {
   let comments_resource = Resource::new(
     move || (post_id.get(), ssr_sort(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(post_id, sort_type, auth, instance)| async move {
+      #[cfg(feature = "ssr")]
+      let inline_cache = true;
+      #[cfg(not(feature = "ssr"))]
+      let inline_cache = false;
+
       if let Some(id) = post_id {
         let form = GetComments {
           post_id: Some(PostId(id)),
@@ -69,7 +79,7 @@ pub fn Post() -> impl IntoView {
         let key = GetCacheKey::new(form.clone(), auth, instance);
         let result = LemmyClient.get_comments(key).await;
         match result {
-          Ok(o) => Some((form, o)),
+          Ok(o) => Some((form, o, inline_cache)),
           Err(_e) => None,
         }
       } else {
@@ -187,13 +197,15 @@ pub fn Post() -> impl IntoView {
                     }
                       .into_any()
                   }
-                  Some(Some(Ok((form, response)))) => {
+                  Some(Some(Ok((form, response, inline_cache)))) => {
                     #[cfg(not(feature = "ssr"))]
                     {
                       let post_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
                       let post_cache_value = response.clone();
                       spawn_local_scoped(async move {
-                        let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
+                        if inline_cache {
+                          let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
+                        }
                         post_response_cache
                           .update(move |rc| {
                             rc.insert(post_cache_key, (0, Ok(post_cache_value)));
@@ -214,7 +226,9 @@ pub fn Post() -> impl IntoView {
                                       let result_clone = w.clone();
                                       let cache_key = cache_key.clone();
                                       spawn_local_scoped(async move {
-                                        let _ = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await;
+                                        if inline_cache {
+                                          let _ = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await;
+                                        }
                                       });
                                       break;
                                     }
@@ -267,7 +281,7 @@ pub fn Post() -> impl IntoView {
                       )
                     });
                     #[cfg(not(feature = "ssr"))] loading.set(false);
-                    let languages = Memo::new(move |_| if let Some(Ok(GetSiteResponse { all_languages: l, .. })) = ssr_site.get() { l } else { vec![] });
+                    let languages = Memo::new(move |_| if let Some((Ok(GetSiteResponse { all_languages: l, .. }), _)) = ssr_site.get() { l } else { vec![] });
 
                     view! {
                       <Title text={post_response.get().post_view.post.name} />
@@ -408,7 +422,7 @@ pub fn Post() -> impl IntoView {
                       <Transition fallback={|| {}}>
                         {move || {
                           match ssr_site.get() {
-                            Some(Ok(s)) => {
+                            Some((Ok(s), _)) => {
                               {
                                 let logged_in = Memo::new(move |_| { s.my_user.is_some() });
                                 view! {
@@ -493,13 +507,15 @@ pub fn Post() -> impl IntoView {
                 comments_resource
                   .get()
                   .unwrap_or(None)
-                  .map(|(form, response)| {
+                  .map(|(form, response, inline_cache)| {
                     #[cfg(not(feature = "ssr"))]
                     {
                       let comments_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
                       let comments_cache_value = response.clone();
                       spawn_local_scoped(async move {
-                        let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(&comments_cache_key, &comments_cache_value).await;
+                        if inline_cache {
+                          let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(&comments_cache_key, &comments_cache_value).await;
+                        }
                         comments_response_cache
                           .update(move |rc| {
                             rc.insert(comments_cache_key, (0, Ok(comments_cache_value)));

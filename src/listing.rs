@@ -341,7 +341,7 @@ pub async fn report_post(post_id: i32, reason: String) -> Result<Option<PostRepo
 #[component]
 pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<bool>, */ hide: bool) -> impl IntoView {
   let i18n = use_i18n();
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let online = expect_context::<RwSignal<OnlineSetter>>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
   let post_view = RwSignal::new(post_view);
@@ -524,10 +524,10 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
     <Transition fallback={|| {}}>
       {move || {
         match ssr_site.get() {
-          Some(Ok(s)) => {
+          Some((Ok(s), _)) => {
             {
               let logged_in = Memo::new(move |_| { s.my_user.is_some() });
-              let languages = Memo::new(move |_| if let Some(Ok(GetSiteResponse { all_languages: l, .. })) = ssr_site.get() { l } else { vec![] });
+              let languages = Memo::new(move |_| if let Some((Ok(GetSiteResponse { all_languages: l, .. }), _)) = ssr_site.get() { l } else { vec![] });
 
               view! {
                 <div class={move || {

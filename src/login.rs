@@ -67,7 +67,7 @@ pub fn LoginForm() -> impl IntoView {
   let password_validation = RwSignal::new("".to_owned());
   let error = RwSignal::new(None::<LemmyAppError>);
   let ssr_error = move || endpoint.get().error_query().map(str::to_owned);
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
 
   #[cfg(feature = "ssr")]
   let passed = RwSignal::new(use_context::<PassedUrl>().unwrap_or_default());

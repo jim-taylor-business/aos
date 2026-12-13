@@ -90,7 +90,7 @@ pub fn PostToolbar(
   post_id: Signal<Option<i32>>,
 ) -> impl IntoView {
   let i18n = use_i18n();
-  let ssr_site = expect_context::<Resource<Result<GetSiteResponse, LemmyAppError>>>();
+  let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
   let online = expect_context::<RwSignal<OnlineSetter>>();
   let post_view = RwSignal::new(post_view);
@@ -271,7 +271,7 @@ pub fn PostToolbar(
     <Transition fallback={|| {}}>
       {move || {
         match ssr_site.get() {
-          Some(Ok(s)) => {
+          Some((Ok(s), _)) => {
             {
               let logged_in = Memo::new(move |_| { s.my_user.is_some() });
 
