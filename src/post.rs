@@ -26,6 +26,8 @@ pub fn Post() -> impl IntoView {
   let ReadAuthCookie(get_auth_cookie) = expect_context::<ReadAuthCookie>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
   let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
+  let comments_response_cache = expect_context::<RwSignal<BTreeMap<GetCacheKey<GetComments>, (i64, LemmyAppResult<GetCommentsResponse>)>>>();
+  let post_response_cache = expect_context::<RwSignal<BTreeMap<GetCacheKey<GetPost>, (i64, LemmyAppResult<GetPostResponse>)>>>();
 
   let post_resource = Resource::new(
     move || (post_id.get(), get_auth_cookie.get(), get_instance_cookie.get()),
@@ -192,6 +194,10 @@ pub fn Post() -> impl IntoView {
                       let post_cache_value = response.clone();
                       spawn_local_scoped(async move {
                         let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
+                        post_response_cache
+                          .update(move |rc| {
+                            rc.insert(post_cache_key, (0, Ok(post_cache_value)));
+                          });
                       });
                       let response_clone = response.clone();
                       let post_view = RwSignal::new(response_clone.post_view.clone());
@@ -490,16 +496,15 @@ pub fn Post() -> impl IntoView {
                   .map(|(form, response)| {
                     #[cfg(not(feature = "ssr"))]
                     {
-                        let comments_cache_key =
-                          GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
-                        let comments_cache_value = response.clone();
-                        spawn_local_scoped(async move {
-                          let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(
-                            &comments_cache_key,
-                            &comments_cache_value,
-                          )
-                          .await;
-                        });
+                      let comments_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
+                      let comments_cache_value = response.clone();
+                      spawn_local_scoped(async move {
+                        let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(&comments_cache_key, &comments_cache_value).await;
+                        comments_response_cache
+                          .update(move |rc| {
+                            rc.insert(comments_cache_key, (0, Ok(comments_cache_value)));
+                          });
+                      });
                       let iw = window().inner_width().ok().map(|b| b.as_f64().unwrap_or(0.0)).unwrap_or(0.0);
                       if iw > 768f64 {
                         if let Some(c) = cancel_handle.get_untracked() {

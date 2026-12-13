@@ -122,12 +122,17 @@ pub fn Overview() -> impl IntoView {
       let ban = bans.contains(&BanType::Ban);
       let many_pages = pages.len() > 0;
       #[cfg(feature = "ssr")]
-      let do_not_render_scroll = true && pages.len() == 0;
+      let render_scroll = pages.len() != 0;
       #[cfg(not(feature = "ssr"))]
-      let do_not_render_scroll = false;
+      let render_scroll = true;
 
       #[cfg(feature = "ssr")]
-      let csr_cache_render = true && pages.len() > 1;
+      let inline_cache = true;
+      #[cfg(not(feature = "ssr"))]
+      let inline_cache = false;
+
+      #[cfg(feature = "ssr")]
+      let csr_cache_render = pages.len() > 1;
       #[cfg(not(feature = "ssr"))]
       let csr_cache_render = false;
 
@@ -135,7 +140,7 @@ pub fn Overview() -> impl IntoView {
       loading.set(true);
 
       let rc = response_cache.get_untracked();
-      let mut new_pages: Vec<(usize, GetCacheKey<GetPosts>, i64, LemmyAppResult<GetPostsResponse>, bool, bool)> = vec![];
+      let mut new_pages: Vec<(usize, GetCacheKey<GetPosts>, i64, LemmyAppResult<GetPostsResponse>, bool, bool, bool)> = vec![];
       if pages.len() == 0 {
         pages = vec![(0usize, "".to_owned())];
       }
@@ -160,7 +165,7 @@ pub fn Overview() -> impl IntoView {
 
         #[cfg(not(feature = "ssr"))]
         if let Some((timestamp, Ok(response))) = rc.get(&(page_index, cache_key.clone())) {
-          new_pages.push((page_index, cache_key.clone(), *timestamp, Ok(response.clone()), do_not_render_scroll, csr_cache_render));
+          new_pages.push((page_index, cache_key.clone(), *timestamp, Ok(response.clone()), render_scroll, csr_cache_render, inline_cache));
           if page_index == 1 && response.posts.len() == 0 {
             loading.set(false);
           }
@@ -177,8 +182,9 @@ pub fn Overview() -> impl IntoView {
                   cache_key.clone(),
                   jiff::Timestamp::now().as_millisecond(),
                   Ok(o),
-                  do_not_render_scroll,
+                  render_scroll,
                   csr_cache_render,
+                  inline_cache,
                 ));
                 continue;
               }
@@ -209,7 +215,7 @@ pub fn Overview() -> impl IntoView {
           }
           Err(e) => Err(e),
         };
-        new_pages.push((page_index, cache_key, jiff::Timestamp::now().as_millisecond(), result, do_not_render_scroll, csr_cache_render));
+        new_pages.push((page_index, cache_key, jiff::Timestamp::now().as_millisecond(), result, render_scroll, csr_cache_render, inline_cache));
       }
 
       new_pages
@@ -443,7 +449,7 @@ pub fn Overview() -> impl IntoView {
               (cache_key.form.clone(), *timestamp, cache_key.auth.clone(), cache_key.instance.clone(), cache_key.ban)
             }} let:p>
               {
-                let (page_index, cache_key, timestamp, result, do_not_render_scroll, csr_cache_render) = p;
+                let (page_index, cache_key, timestamp, result, render_scroll, csr_cache_render, inline_cache) = p;
                 match result {
                   Ok(ref o) => {
                     #[cfg(not(feature = "ssr"))]
@@ -452,7 +458,9 @@ pub fn Overview() -> impl IntoView {
                       let cache_key = cache_key.clone();
                       spawn_local_scoped(async move {
                         if !csr_cache_render {
-                          if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await {}
+                          if inline_cache {
+                            if let Ok(_c) = IndexedDb::set::<GetCacheKey<GetPosts>, GetPostsResponse>(&cache_key, &result_clone).await {}
+                          }
                           response_cache
                             .update(move |rc| {
                               rc.insert((page_index, cache_key), (timestamp, Ok(result_clone)));
@@ -460,7 +468,7 @@ pub fn Overview() -> impl IntoView {
                         }
                       });
                       let iw = window().inner_width().ok().map(|b| b.as_f64().unwrap_or(0.0)).unwrap_or(0.0);
-                      if !(iw < 768f64 || do_not_render_scroll || csr_cache_render) {
+                      if !(iw < 768f64 || !render_scroll || csr_cache_render) {
                         if let Some(c) = cancel_handle.get_untracked() {
                           c.clear();
                         }
@@ -527,7 +535,7 @@ pub fn Overview() -> impl IntoView {
                             #[cfg(not(feature = "ssr"))]
                             {
                               let iw = window().inner_width().ok().map(|b| b.as_f64().unwrap_or(0.0)).unwrap_or(0.0);
-                              if !(iw < 768f64 || do_not_render_scroll || csr_cache_render) {
+                              if !(iw < 768f64 || !render_scroll || csr_cache_render) {
                                 set_timeout_with_handle(
                                   move || {
                                     if is_visible.get() {

@@ -122,18 +122,23 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
             Some(Some(Ok((form, response)))) => {
               #[cfg(not(feature = "ssr"))]
               {
-                let response_clone = response.clone();
-                let form_clone = form.clone();
-                let cache_key = GetCacheKey {
-                  form: form_clone.clone(),
-                  auth: get_auth_cookie.get_untracked(),
-                  instance: get_instance_cookie.get_untracked(),
-                  ban: false,
-                };
+                // let response_clone = response.clone();
+                // let form_clone = form.clone();
+                // let cache_key = GetCacheKey {
+                //   form: form_clone.clone(),
+                //   auth: get_auth_cookie.get_untracked(),
+                //   instance: get_instance_cookie.get_untracked(),
+                //   ban: false,
+                // };
+                let post_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
+                let post_cache_value = response.clone();
                 spawn_local_scoped(async move {
+                  let _ = IndexedDb::set::<GetCacheKey<GetPost>, GetPostResponse>(&post_cache_key, &post_cache_value).await;
+                // });
+                // spawn_local_scoped(async move {
                   post_response_cache
                     .update(move |rc| {
-                      rc.insert(cache_key, (0, Ok(response_clone)));
+                      rc.insert(post_cache_key, (0, Ok(post_cache_value)));
                     });
                 });
               }
@@ -348,18 +353,21 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
             .map(|(form, response)| {
               #[cfg(not(feature = "ssr"))]
               {
-                let response_clone = response.clone();
-                let form_clone = form.clone();
-                let cache_key = GetCacheKey {
-                  form: form_clone.clone(),
-                  auth: get_auth_cookie.get_untracked(),
-                  instance: get_instance_cookie.get_untracked(),
-                  ban: false,
-                };
+                // let response_clone = response.clone();
+                // let form_clone = form.clone();
+                // let cache_key = GetCacheKey {
+                //   form: form_clone.clone(),
+                //   auth: get_auth_cookie.get_untracked(),
+                //   instance: get_instance_cookie.get_untracked(),
+                //   ban: false,
+                // };
+                let comments_cache_key = GetCacheKey::new(form, get_auth_cookie.get_untracked(), get_instance_cookie.get_untracked());
+                let comments_cache_value = response.clone();
                 spawn_local_scoped(async move {
+                  let _ = IndexedDb::set::<GetCacheKey<GetComments>, GetCommentsResponse>(&comments_cache_key, &comments_cache_value).await;
                   comments_response_cache
                     .update(move |rc| {
-                      rc.insert(cache_key, (0, Ok(response_clone)));
+                      rc.insert(comments_cache_key, (0, Ok(comments_cache_value)));
                     });
                 });
               }
