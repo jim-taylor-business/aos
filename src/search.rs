@@ -8,39 +8,42 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 
 #[component]
 pub fn PostSearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(PostSearch, InternalEndpointRoute::PostSearch);
+  let _endpoint = InternalEndpoint::<PostSearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn CommunitySearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(CommunitySearch, InternalEndpointRoute::CommunitySearch);
+  let _endpoint = InternalEndpoint::<CommunitySearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn UserSearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(UserSearch, InternalEndpointRoute::UserSearch);
+  let _endpoint = InternalEndpoint::<UserSearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn DefaultSearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(DefaultSearch, InternalEndpointRoute::Search);
+  let _endpoint = InternalEndpoint::<DefaultSearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn Search() -> impl IntoView {
   let i18n = use_i18n();
-  let endpoint = use_internal_endpoint();
-  let ssr_name = move || endpoint.get().community_name().map(str::to_owned);
-  let ssr_kind = move || endpoint.get().search_query().and_then(|query| query.kind).unwrap_or(SearchType::Posts);
-  let ssr_list = move || endpoint.get().search_query().and_then(|query| query.list);
-  let ssr_sort = move || endpoint.get().search_query().and_then(|query| query.sort).unwrap_or(SortType::Active);
-  let ssr_page = move || endpoint.get().search_query().and_then(|query| query.page.clone()).unwrap_or(vec![1usize]);
-  let ssr_term = move || endpoint.get().search_query().and_then(|query| query.term.clone()).unwrap_or_default();
-  let person_id = move || endpoint.get().search_query().and_then(|query| query.person_id);
+  let InternalEndpointSignals {
+    endpoint,
+    community_name: ssr_name,
+    search_kind: ssr_kind,
+    search_list: ssr_list,
+    search_sort: ssr_sort,
+    search_page: ssr_page,
+    search_term: ssr_term,
+    person_id,
+    ..
+  } = use_internal_endpoint_signals();
   let next_page_cursor: RwSignal<(usize, usize)> = RwSignal::new((0, 1));
 
   let loading = RwSignal::new(false);
@@ -51,7 +54,7 @@ pub fn Search() -> impl IntoView {
   #[cfg(not(feature = "ssr"))]
   {
     let on_scroll = move |_e: Event| {
-      if ssr_page().len() > 1 {
+      if ssr_page.get().len() > 1 {
         if let Some(se) = on_scroll_element.get() {
           #[cfg(not(feature = "ssr"))]
           spawn_local_scoped(async move {
@@ -69,7 +72,7 @@ pub fn Search() -> impl IntoView {
         if intersections[0].is_intersecting() {
           let (key, len) = next_page_cursor.get();
           if key > 1 && len > 0 {
-            let mut st = ssr_page();
+            let mut st = ssr_page.get();
             if st.iter().find(|s| **s == key).is_none() {
               st.push(key);
             }
@@ -100,7 +103,19 @@ pub fn Search() -> impl IntoView {
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
 
   let search_cache_resource = Resource::new(
-    move || (ssr_list(), ssr_sort(), ssr_name(), ssr_page(), ssr_term(), get_auth_cookie.get(), get_instance_cookie.get(), ssr_kind(), person_id()),
+    move || {
+      (
+        ssr_list.get(),
+        ssr_sort.get(),
+        ssr_name.get(),
+        ssr_page.get(),
+        ssr_term.get(),
+        get_auth_cookie.get(),
+        get_instance_cookie.get(),
+        ssr_kind.get(),
+        person_id.get(),
+      )
+    },
     move |(list, sort, name, pages, term, auth, instance, kind, person_id)| async move {
       let sc = search_cache.get_untracked();
       let mut new_pages: Vec<(usize, GetCacheKey<Search>, i64, LemmyAppResult<SearchResponse>)> = Vec::new();
@@ -257,7 +272,7 @@ pub fn Search() -> impl IntoView {
                                   }
                                   let (key, len) = next_page_cursor.get_untracked();
                                   if key > 1 && len > 0 {
-                                    let mut st = ssr_page();
+                                    let mut st = ssr_page.get();
                                     if st.iter().find(|s| **s == key).is_none() {
                                       st.push(key);
                                     }

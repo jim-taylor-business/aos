@@ -7,14 +7,13 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 
 #[component]
 pub fn Post() -> impl IntoView {
-  let _route_endpoint = InternalEndpoint::new(Post, InternalEndpointRoute::Post);
+  let _route_endpoint = InternalEndpoint::<PostProps>::new();
   let i18n = use_i18n();
   let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
-  let endpoint = use_internal_endpoint();
+  let InternalEndpointSignals { endpoint, post_id, post_sort: ssr_sort, .. } = use_internal_endpoint_signals();
 
-  let post_id = Signal::derive(move || endpoint.get().post_id().and_then(|id| id.parse::<i32>().ok()));
+  let post_id = Signal::derive(move || post_id.get().and_then(|id| id.parse::<i32>().ok()));
   let online = expect_context::<RwSignal<OnlineSetter>>();
-  let ssr_sort = move || endpoint.get().post_query().and_then(|query| query.sort).unwrap_or(CommentSortType::Top);
 
   let reply_show = RwSignal::new(Some(false));
   let content = RwSignal::new(String::default());
@@ -54,7 +53,7 @@ pub fn Post() -> impl IntoView {
   );
 
   let comments_resource = Resource::new(
-    move || (post_id.get(), ssr_sort(), get_auth_cookie.get(), get_instance_cookie.get()),
+    move || (post_id.get(), ssr_sort.get(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(post_id, sort_type, auth, instance)| async move {
       #[cfg(feature = "ssr")]
       let inline_cache = true;

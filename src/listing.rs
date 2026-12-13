@@ -453,10 +453,9 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
   let _report_post_action = ServerAction::<ReportPost>::new();
   let report_validation = RwSignal::new(String::from(""));
 
-  let endpoint = use_internal_endpoint();
-  let ssr_error = move || endpoint.get().error_query().map(str::to_owned);
+  let InternalEndpointSignals { error_query: ssr_error, .. } = use_internal_endpoint_signals();
 
-  if let Some(e) = ssr_error() {
+  if let Some(e) = ssr_error.get() {
     let le = serde_json::from_str::<LemmyAppError>(&e[..]);
     match le {
       Ok(e) => match e {

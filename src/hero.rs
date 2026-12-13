@@ -6,8 +6,7 @@ use leptos_use_intersection_observer::{UseIntersectionObserverOptions, use_inter
 #[component]
 pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwSignal<(usize, Option<PaginationCursor>)>) -> impl IntoView {
   let i18n = use_i18n();
-  let endpoint = use_internal_endpoint();
-  let ssr_sort = move || endpoint.get().post_query().and_then(|query| query.sort).unwrap_or(CommentSortType::Top);
+  let InternalEndpointSignals { post_sort: ssr_sort, .. } = use_internal_endpoint_signals();
 
   let reply_show = RwSignal::new(None);
   let content = RwSignal::new(String::default());
@@ -48,7 +47,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
   );
 
   let comments_resource = Resource::new(
-    move || (post_id, ssr_sort(), get_auth_cookie.get(), get_instance_cookie.get()),
+    move || (post_id, ssr_sort.get(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(post_id, sort_type, auth, instance)| async move {
       #[cfg(feature = "ssr")]
       let inline_cache = true;

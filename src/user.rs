@@ -8,12 +8,10 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 
 #[component]
 pub fn User() -> impl IntoView {
-  let _route_endpoint = InternalEndpoint::new(User, InternalEndpointRoute::User);
+  let _route_endpoint = InternalEndpoint::<UserProps>::new();
   let i18n = use_i18n();
-  let endpoint = use_internal_endpoint();
+  let InternalEndpointSignals { endpoint, user_name: ssr_name, user_page: ssr_page, .. } = use_internal_endpoint_signals();
 
-  let ssr_name = move || endpoint.get().user_name().unwrap_or_default().to_owned();
-  let ssr_page = move || endpoint.get().user_query().and_then(|query| query.page.clone()).unwrap_or(vec![1usize]);
   let next_page_cursor: RwSignal<(usize, usize)> = RwSignal::new((0, 0));
   let intersection_element = NodeRef::<Div>::new();
   let on_scroll_element = NodeRef::<Div>::new();
@@ -38,7 +36,7 @@ pub fn User() -> impl IntoView {
         if intersections[0].is_intersecting() {
           let (key, len) = next_page_cursor.get();
           if key > 0 && len > 0 {
-            let mut st = ssr_page();
+            let mut st = ssr_page.get();
             if st.iter().find(|s| **s == key).is_none() {
               st.push(key);
             }
@@ -62,7 +60,7 @@ pub fn User() -> impl IntoView {
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
 
   let user_resource = Resource::new(
-    move || (ssr_name(), ssr_page(), get_auth_cookie.get(), get_instance_cookie.get()),
+    move || (ssr_name.get(), ssr_page.get(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(name, pages, auth, instance)| async move {
       let sc = user_post_cache.get_untracked();
       let mut new_pages: Vec<(usize, GetCacheKey<GetPersonDetails>, i64, LemmyAppResult<GetPersonDetailsResponse>)> = Vec::new();
@@ -379,7 +377,7 @@ pub fn User() -> impl IntoView {
                                 }
                                 let (key, len) = next_page_cursor.get_untracked();
                                 if key > 1 && len > 0 {
-                                  let mut st = ssr_page();
+                                  let mut st = ssr_page.get();
                                   if st.iter().find(|s| **s == key).is_none() {
                                     st.push(key);
                                   }

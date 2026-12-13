@@ -62,26 +62,22 @@ pub fn TopNav(
   let WriteThemeCookie(set_theme_cookie) = expect_context::<WriteThemeCookie>();
   let _online = expect_context::<RwSignal<OnlineSetter>>();
 
-  let endpoint = use_internal_endpoint();
-  let ssr_list = move || endpoint.get().list_type().unwrap_or(ListingType::All);
-  let ssr_search_list = move || endpoint.get().list_type();
-  let ssr_sort = move || endpoint.get().sort_type().unwrap_or(default_sort.get().unwrap_or(SortType::Active));
-  let ssr_term = move || endpoint.get().search_term().unwrap_or_default();
-  let ssr_kind = move || endpoint.get().search_kind().unwrap_or(SearchType::Posts);
-  let ssr_bans = move || endpoint.get().bans().unwrap_or_default();
-  let _ssr_query_error = move || {
-    endpoint.get().error_query().and_then(|error| serde_json::from_str::<LemmyAppError>(error).ok()).map(|e| (e, None::<Option<RwSignal<bool>>>))
-  };
-
-  let ssr_name = move || {
-    if lost_path.is_some() {
-      "".to_owned()
-    } else {
-      let current_endpoint = endpoint.get();
-      current_endpoint.community_name().or_else(|| current_endpoint.user_name()).unwrap_or_default().to_owned()
-    }
-  };
-  let ssr_id = move || if lost_path.is_some() { "".to_owned() } else { endpoint.get().post_id().unwrap_or_default().to_owned() };
+  let InternalEndpointSignals {
+    endpoint,
+    community_name,
+    user_name,
+    post_id,
+    list_type: ssr_list,
+    search_list: ssr_search_list,
+    sort_type,
+    search_term: ssr_term,
+    search_kind: ssr_kind,
+    listing_bans: ssr_bans,
+    ..
+  } = use_internal_endpoint_signals();
+  let ssr_sort = Memo::new(move |_| sort_type.get().unwrap_or(default_sort.get().unwrap_or(SortType::Active)));
+  let ssr_name = Memo::new(move |_| if lost_path.is_some() { String::new() } else { community_name.get().unwrap_or_else(|| user_name.get()) });
+  let ssr_id = Memo::new(move |_| if lost_path.is_some() { String::new() } else { post_id.get().unwrap_or_default() });
 
   let location = endpoint.get().path();
 
@@ -205,11 +201,11 @@ pub fn TopNav(
       destination_endpoint.set_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s));
       destination_endpoint.clear_page();
       let navigation = with_search_cache(
-        with_posts_cache(InternalNavigation::new(destination_endpoint), ssr_list(), s, ssr_bans()),
-        ssr_term(),
-        ssr_kind(),
+        with_posts_cache(InternalNavigation::new(destination_endpoint), ssr_list.get(), s, ssr_bans.get()),
+        ssr_term.get(),
+        ssr_kind.get(),
         s,
-        ssr_search_list(),
+        ssr_search_list.get(),
         person_id,
       );
       navigate_internal(navigation, scroll_element.get());
@@ -225,10 +221,10 @@ pub fn TopNav(
       destination_endpoint.set_list((l != ListingType::All).then_some(l));
       destination_endpoint.clear_page();
       let navigation = with_search_cache(
-        with_posts_cache(InternalNavigation::new(destination_endpoint), l, ssr_sort(), ssr_bans()),
-        ssr_term(),
-        ssr_kind(),
-        ssr_sort(),
+        with_posts_cache(InternalNavigation::new(destination_endpoint), l, ssr_sort.get(), ssr_bans.get()),
+        ssr_term.get(),
+        ssr_kind.get(),
+        ssr_sort.get(),
         if l == ListingType::All { None } else { Some(l) },
         person_id,
       );
@@ -238,7 +234,7 @@ pub fn TopNav(
   };
 
   let highlight_csr_filter = move |l: ListingType| {
-    if l == ssr_list() { "menu-active" } else { "" }
+    if l == ssr_list.get() { "menu-active" } else { "" }
   };
 
   let logout_action = ServerAction::<LogoutFn>::new();
@@ -410,7 +406,7 @@ pub fn TopNav(
   };
 
   let highlight_csr_kind = move |l: SearchType| {
-    if l == ssr_kind() && use_location().pathname.get().ends_with("/s") { " menu-active" } else { "" }
+    if l == ssr_kind.get() && use_location().pathname.get().ends_with("/s") { " menu-active" } else { "" }
   };
 
   let location_is_root_or_search = location.len() == 1 || location.eq("/s");
@@ -424,7 +420,7 @@ pub fn TopNav(
       }
     }
     SearchType::Posts | SearchType::Comments => {
-      if location_allows_post_search || ssr_name().len() > 0 {
+      if location_allows_post_search || ssr_name.get().len() > 0 {
         ""
       } else {
         "menu-disabled"
@@ -440,14 +436,15 @@ pub fn TopNav(
       let mut destination_endpoint = endpoint.get().search_endpoint();
       destination_endpoint.set_search_kind((l != SearchType::Posts).then_some(l));
       destination_endpoint.clear_page();
-      let navigation = with_search_cache(InternalNavigation::new(destination_endpoint), ssr_term(), l, ssr_sort(), ssr_search_list(), person_id);
+      let navigation =
+        with_search_cache(InternalNavigation::new(destination_endpoint), ssr_term.get(), l, ssr_sort.get(), ssr_search_list.get(), person_id);
       navigate_internal(navigation, scroll_element.get());
       reset_menus();
     }
   };
 
   let on_bans_ssr = move |l: BanType| {
-    let mut bans = ssr_bans();
+    let mut bans = ssr_bans.get();
     if bans.contains(&l) {
       bans.retain(|b| *b != l)
     } else {
@@ -460,12 +457,12 @@ pub fn TopNav(
   };
 
   let highlight_csr_bans = move |l: BanType| {
-    if ssr_bans().contains(&l) { "menu-active" } else { "" }
+    if ssr_bans.get().contains(&l) { "menu-active" } else { "" }
   };
 
   let on_csr_bans_click = move |l: BanType| {
     move |e: MouseEvent| {
-      let mut bans = ssr_bans();
+      let mut bans = ssr_bans.get();
       if bans.contains(&l) {
         bans.retain(|b| *b != l)
       } else {
@@ -474,15 +471,15 @@ pub fn TopNav(
       let mut endpoint = endpoint.get();
       endpoint.set_bans((!bans.is_empty()).then_some(bans.clone()));
       endpoint.clear_page();
-      let navigation = with_posts_cache(InternalNavigation::new(endpoint), ssr_list(), ssr_sort(), bans);
+      let navigation = with_posts_cache(InternalNavigation::new(endpoint), ssr_list.get(), ssr_sort.get(), bans);
       navigate_internal(navigation, scroll_element.get());
       reset_menus();
     }
   };
 
   let display_title = Signal::derive(move || {
-    let s = if ssr_term().len() > 0 {
-      ssr_term()
+    let s = if ssr_term.get().len() > 0 {
+      ssr_term.get()
     } else if let Some(l) = lost_path {
       l.get()
         .replace(".", " ")
@@ -663,7 +660,7 @@ pub fn TopNav(
                     <ul class="z-[1] bg-base-200">
                       <li>
                         <a
-                          class={move || { (if SortType::Active == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::Active == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::Active)}
                           on:click={on_sort_click(SortType::Active)}
                         >
@@ -672,7 +669,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::TopAll == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::TopAll == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::TopAll)}
                           on:click={on_sort_click(SortType::TopAll)}
                         >
@@ -681,7 +678,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::Hot == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::Hot == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::Hot)}
                           on:click={on_sort_click(SortType::Hot)}
                         >
@@ -690,7 +687,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::New == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::New == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::New)}
                           on:click={on_sort_click(SortType::New)}
                         >
@@ -699,7 +696,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::Old == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::Old == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::Old)}
                           on:click={on_sort_click(SortType::Old)}
                         >
@@ -708,7 +705,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::Controversial == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::Controversial == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::Controversial)}
                           on:click={on_sort_click(SortType::Controversial)}
                         >
@@ -717,7 +714,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::Scaled == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::Scaled == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::Scaled)}
                           on:click={on_sort_click(SortType::Scaled)}
                         >
@@ -726,7 +723,7 @@ pub fn TopNav(
                       </li>
                       <li>
                         <a
-                          class={move || { (if SortType::NewComments == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                          class={move || { (if SortType::NewComments == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                           href={on_sort_ssr(SortType::NewComments)}
                           on:click={on_sort_click(SortType::NewComments)}
                         >
@@ -831,7 +828,7 @@ pub fn TopNav(
                           <ul>
                             <li>
                               <a
-                                class={move || { (if SortType::Active == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::Active == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::Active)}
                                 on:click={on_sort_click(SortType::Active)}
                               >
@@ -840,7 +837,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::TopAll == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::TopAll == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::TopAll)}
                                 on:click={on_sort_click(SortType::TopAll)}
                               >
@@ -849,7 +846,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::Hot == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::Hot == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::Hot)}
                                 on:click={on_sort_click(SortType::Hot)}
                               >
@@ -858,7 +855,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::New == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::New == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::New)}
                                 on:click={on_sort_click(SortType::New)}
                               >
@@ -867,7 +864,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::Old == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::Old == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::Old)}
                                 on:click={on_sort_click(SortType::Old)}
                               >
@@ -876,7 +873,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::Controversial == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::Controversial == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::Controversial)}
                                 on:click={on_sort_click(SortType::Controversial)}
                               >
@@ -885,7 +882,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::Scaled == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::Scaled == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::Scaled)}
                                 on:click={on_sort_click(SortType::Scaled)}
                               >
@@ -894,7 +891,7 @@ pub fn TopNav(
                             </li>
                             <li>
                               <a
-                                class={move || { (if SortType::NewComments == ssr_sort() { "menu-active" } else { "" }).to_string() }}
+                                class={move || { (if SortType::NewComments == ssr_sort.get() { "menu-active" } else { "" }).to_string() }}
                                 href={on_sort_ssr(SortType::NewComments)}
                                 on:click={on_sort_click(SortType::NewComments)}
                               >
@@ -1005,9 +1002,9 @@ pub fn TopNav(
                           with_search_cache(
                             InternalNavigation::new(destination_endpoint),
                             search_term.get(),
-                            ssr_kind(),
-                            ssr_sort(),
-                            ssr_search_list(),
+                            ssr_kind.get(),
+                            ssr_sort.get(),
+                            ssr_search_list.get(),
                             person_id,
                           ),
                           scroll_element.get(),
@@ -1064,9 +1061,9 @@ pub fn TopNav(
                         with_search_cache(
                           InternalNavigation::new(destination_endpoint),
                           search_term.get(),
-                          ssr_kind(),
-                          ssr_sort(),
-                          ssr_search_list(),
+                          ssr_kind.get(),
+                          ssr_sort.get(),
+                          ssr_search_list.get(),
                           person_id,
                         ),
                         scroll_element.get(),

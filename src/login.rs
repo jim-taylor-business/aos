@@ -59,14 +59,13 @@ pub async fn login_fn(username_or_email: String, password: String, uri: String) 
 #[component]
 pub fn LoginForm() -> impl IntoView {
   let i18n = use_i18n();
-  let endpoint = use_internal_endpoint();
+  let InternalEndpointSignals { error_query: ssr_error, .. } = use_internal_endpoint_signals();
   let name = RwSignal::new(String::new());
   let password = RwSignal::new(String::new());
   let login = ServerAction::<LoginFn>::new();
   let username_validation = RwSignal::new("".to_owned());
   let password_validation = RwSignal::new("".to_owned());
   let error = RwSignal::new(None::<LemmyAppError>);
-  let ssr_error = move || endpoint.get().error_query().map(str::to_owned);
   let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
 
   #[cfg(feature = "ssr")]
@@ -74,7 +73,7 @@ pub fn LoginForm() -> impl IntoView {
   #[cfg(not(feature = "ssr"))]
   let passed = RwSignal::new(expect_context::<RwSignal<PassedUrl>>().get());
 
-  if let Some(e) = ssr_error() {
+  if let Some(e) = ssr_error.get() {
     let le = serde_json::from_str::<LemmyAppError>(&e[..]);
 
     match le {
@@ -233,7 +232,7 @@ pub fn TextInput(
 
 #[component]
 pub fn Login() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(Login, InternalEndpointRoute::Login);
+  let _endpoint = InternalEndpoint::<LoginProps>::new();
   let i18n = use_i18n();
   let ReadThemeCookie(get_theme_cookie) = expect_context::<ReadThemeCookie>();
   let on_scroll_element = NodeRef::<Div>::new();

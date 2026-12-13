@@ -8,13 +8,13 @@ use leptos_use_scroll::{UseScrollOptions, use_scroll_with_options};
 
 #[component]
 pub fn Default() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(Default, InternalEndpointRoute::Home);
+  let _endpoint = InternalEndpoint::<DefaultProps>::new();
   view! { <Overview /> }
 }
 
 #[component]
 pub fn Community() -> impl IntoView {
-  let _endpoint = InternalEndpoint::new(Community, InternalEndpointRoute::Community);
+  let _endpoint = InternalEndpoint::<CommunityProps>::new();
   view! { <Overview /> }
 }
 
@@ -37,12 +37,15 @@ pub async fn toggle_subscription(community_id: i32, follow: bool) -> Result<Opti
 pub fn Overview() -> impl IntoView {
   let i18n = use_i18n();
 
-  let endpoint = use_internal_endpoint();
-  let ssr_name = Signal::derive(move || endpoint.get().community_name().map(str::to_owned));
-  let ssr_list = move || endpoint.get().listing_query().and_then(|query| query.list.clone()).unwrap_or(ListingType::All);
-  let ssr_sort = move || endpoint.get().listing_query().and_then(|query| query.sort.clone()).unwrap_or(SortType::Active);
-  let ssr_page = move || endpoint.get().listing_query().and_then(|query| query.page.clone()).unwrap_or_default();
-  let ssr_bans = move || endpoint.get().listing_query().and_then(|query| query.bans.clone()).unwrap_or_default();
+  let InternalEndpointSignals {
+    endpoint,
+    community_name: ssr_name,
+    listing_list: ssr_list,
+    listing_sort: ssr_sort,
+    listing_page: ssr_page,
+    listing_bans: ssr_bans,
+    ..
+  } = use_internal_endpoint_signals();
 
   let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
   let next_page_cursor: RwSignal<(usize, Option<PaginationCursor>)> = RwSignal::new((0, None));
@@ -72,7 +75,7 @@ pub fn Overview() -> impl IntoView {
         if intersections[0].is_intersecting() {
           let (key, _) = next_page_cursor.get();
           if key > 0 {
-            let mut st = ssr_page();
+            let mut st = ssr_page.get();
             if let (_, Some(PaginationCursor(next_page))) = next_page_cursor.get() {
               if st.len() == 0 {
                 st.push((0usize, "".into()));
@@ -116,7 +119,7 @@ pub fn Overview() -> impl IntoView {
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
 
   let post_list_resource = Resource::new(
-    move || (ssr_list(), ssr_sort(), ssr_name.get(), ssr_page(), ssr_bans(), get_auth_cookie.get(), get_instance_cookie.get()),
+    move || (ssr_list.get(), ssr_sort.get(), ssr_name.get(), ssr_page.get(), ssr_bans.get(), get_auth_cookie.get(), get_instance_cookie.get()),
     move |(list, sort, name, mut pages, bans, auth, instance)| async move {
       let nsfw = bans.contains(&BanType::Nsfw);
       let ban = bans.contains(&BanType::Ban);
@@ -544,7 +547,7 @@ pub fn Overview() -> impl IntoView {
                                       }
                                       let (key, page_cursor) = next_page_cursor.get_untracked();
                                       if let Some(PaginationCursor(page_id)) = page_cursor {
-                                        let mut st = ssr_page();
+                                        let mut st = ssr_page.get();
                                         if st.len() == 0 {
                                           st.push((0usize, "".into()));
                                         }

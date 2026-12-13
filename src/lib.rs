@@ -4,6 +4,7 @@
 pub mod client;
 pub mod comment;
 pub mod db;
+pub mod endpoint;
 pub mod errors;
 pub mod hero;
 pub mod icon;
@@ -59,7 +60,7 @@ pub fn Root() -> impl IntoView {
 
 #[component]
 fn NotFound() -> impl IntoView {
-  // let _endpoint = InternalEndpoint::new(NotFound, InternalEndpointRoute::Other);
+  // let _endpoint = InternalEndpoint::<NotFoundProps>::new();
   let i18n = use_i18n();
   #[cfg(feature = "ssr")]
   {
@@ -242,16 +243,16 @@ pub fn App() -> impl IntoView {
       <Link rel="manifest" href="/manifest.json" />
       <Router>
         <Routes fallback={NotFound}>
-          <ParentRoute path={InternalEndpointData::root_route()} view={Root} ssr={SsrMode::Async}>
-            <Route path={InternalEndpointData::home_route()} view={Default} />
-            <Route path={InternalEndpointData::post_route()} view={Post} />
-            <Route path={InternalEndpointData::community_route()} view={Community} />
-            <Route path={InternalEndpointData::user_route()} view={User} />
-            <Route path={InternalEndpointData::search_route()} view={DefaultSearch} />
-            <Route path={InternalEndpointData::post_search_route()} view={PostSearch} />
-            <Route path={InternalEndpointData::community_search_route()} view={CommunitySearch} />
-            <Route path={InternalEndpointData::user_search_route()} view={UserSearch} />
-            <Route path={InternalEndpointData::login_route()} view={Login} />
+          <ParentRoute path={InternalEndpoint::<DefaultProps>::route()} view={Root} ssr={SsrMode::Async}>
+            <Route path={InternalEndpoint::<DefaultProps>::route()} view={Default} />
+            <Route path={InternalEndpoint::<PostProps>::route()} view={Post} />
+            <Route path={InternalEndpoint::<CommunityProps>::route()} view={Community} />
+            <Route path={InternalEndpoint::<UserProps>::route()} view={User} />
+            <Route path={InternalEndpoint::<DefaultSearchProps>::route()} view={DefaultSearch} />
+            <Route path={InternalEndpoint::<PostSearchProps>::route()} view={PostSearch} />
+            <Route path={InternalEndpoint::<CommunitySearchProps>::route()} view={CommunitySearch} />
+            <Route path={InternalEndpoint::<UserSearchProps>::route()} view={UserSearch} />
+            <Route path={InternalEndpoint::<LoginProps>::route()} view={Login} />
           </ParentRoute>
         </Routes>
       </Router>
