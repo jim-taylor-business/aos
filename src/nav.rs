@@ -12,7 +12,7 @@ pub async fn logout_fn() -> Result<(), ServerFnError> {
       Ok(())
     }
     Err(e) => {
-      redirect(&InternalEndpointData::Login { query: LoginQuery { error: Some(serde_json::to_string(&e)?) } }.url());
+      redirect(&Endpoint::login().with_error(serde_json::to_string(&e)?).url());
       Ok(())
     }
   }
@@ -21,7 +21,7 @@ pub async fn logout_fn() -> Result<(), ServerFnError> {
 #[server]
 pub async fn search_action(term: String) -> Result<(), ServerFnError> {
   use leptos_axum::redirect;
-  redirect(&InternalEndpointData::Search { query: SearchQuery { term: Some(term), ..SearchQuery::default() } }.url());
+  redirect(&Endpoint::search(Scope::Site).with_search_term(Some(term)).url());
   Ok(())
 }
 
@@ -62,24 +62,16 @@ pub fn TopNav(
   let WriteThemeCookie(set_theme_cookie) = expect_context::<WriteThemeCookie>();
   let _online = expect_context::<RwSignal<OnlineSetter>>();
 
-  let InternalEndpointSignals {
-    endpoint,
-    community_name,
-    user_name,
-    post_id,
-    list_type: ssr_list,
-    search_list: ssr_search_list,
-    sort_type,
-    search_term: ssr_term,
-    search_kind: ssr_kind,
-    listing_bans: ssr_bans,
-    ..
-  } = use_internal_endpoint_signals();
+  let endpoint = use_endpoint();
+  let nav = use_navigator();
+  let post_id = endpoint.select(|endpoint| endpoint.post_id().map(str::to_owned));
+  let ssr_list = endpoint.select(Endpoint::list);
+  let sort_type = endpoint.select(Endpoint::sort_param);
+  let ssr_term = endpoint.select(Endpoint::search_term);
+  let ssr_kind = endpoint.select(Endpoint::search_kind);
+  let ssr_bans = endpoint.select(Endpoint::bans);
   let ssr_sort = Memo::new(move |_| sort_type.get().unwrap_or(default_sort.get().unwrap_or(SortType::Active)));
-  let ssr_name = Memo::new(move |_| if lost_path.is_some() { String::new() } else { community_name.get().unwrap_or_else(|| user_name.get()) });
   let ssr_id = Memo::new(move |_| if lost_path.is_some() { String::new() } else { post_id.get().unwrap_or_default() });
-
-  let location = endpoint.get().path();
 
   let lg_filter_menu = NodeRef::<html::Details>::new();
   let lg_sort_menu = NodeRef::<html::Details>::new();
@@ -177,38 +169,12 @@ pub fn TopNav(
     }
   };
 
-  let with_posts_cache = move |navigation: InternalNavigation, list: ListingType, sort: SortType, bans: Vec<BanType>| {
-    internal_posts_cache_entry(&navigation.endpoint, list, sort, &bans, get_auth_cookie.get(), get_instance_cookie.get())
-      .map_or(navigation.clone(), |cache_entry| navigation.with_cache_entry(cache_entry))
-  };
-  let with_search_cache =
-    move |navigation: InternalNavigation, term: String, kind: SearchType, sort: SortType, list: Option<ListingType>, person_id: Option<i32>| {
-      internal_search_cache_entry(&navigation.endpoint, term, kind, sort, list, person_id, get_auth_cookie.get(), get_instance_cookie.get())
-        .map_or(navigation.clone(), |cache_entry| navigation.with_cache_entry(cache_entry))
-    };
-  let on_sort_ssr = move |s: SortType| {
-    let mut endpoint = endpoint.get();
-    endpoint.set_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s));
-    endpoint.clear_page();
-    internal_navigation_url(&InternalNavigation::new(endpoint))
-  };
+  let on_sort_ssr = move |s: SortType| endpoint.get().with_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s)).first_page().url();
 
   let on_sort_click = move |s: SortType| {
     move |e: MouseEvent| {
       e.prevent_default();
-      let person_id = endpoint.get().person_id();
-      let mut destination_endpoint = endpoint.get();
-      destination_endpoint.set_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s));
-      destination_endpoint.clear_page();
-      let navigation = with_search_cache(
-        with_posts_cache(InternalNavigation::new(destination_endpoint), ssr_list.get(), s, ssr_bans.get()),
-        ssr_term.get(),
-        ssr_kind.get(),
-        s,
-        ssr_search_list.get(),
-        person_id,
-      );
-      navigate_internal(navigation, scroll_element.get());
+      nav.go_in(endpoint.get().with_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s)).first_page(), scroll_element.get());
       reset_menus();
     }
   };
@@ -216,19 +182,7 @@ pub fn TopNav(
   let on_csr_filter_click = move |l: ListingType| {
     move |e: MouseEvent| {
       e.prevent_default();
-      let person_id = endpoint.get().person_id();
-      let mut destination_endpoint = endpoint.get();
-      destination_endpoint.set_list((l != ListingType::All).then_some(l));
-      destination_endpoint.clear_page();
-      let navigation = with_search_cache(
-        with_posts_cache(InternalNavigation::new(destination_endpoint), l, ssr_sort.get(), ssr_bans.get()),
-        ssr_term.get(),
-        ssr_kind.get(),
-        ssr_sort.get(),
-        if l == ListingType::All { None } else { Some(l) },
-        person_id,
-      );
-      navigate_internal(navigation, scroll_element.get());
+      nav.go_in(endpoint.get().with_list((l != ListingType::All).then_some(l)).first_page(), scroll_element.get());
       reset_menus();
     }
   };
@@ -286,15 +240,7 @@ pub fn TopNav(
         se.set_scroll_left(0i32);
       }
     }
-    navigate_internal(
-      with_posts_cache(
-        InternalNavigation::new(InternalEndpointData::Home { query: ListingQuery::default() }),
-        ListingType::All,
-        SortType::Active,
-        vec![],
-      ),
-      scroll_element.get(),
-    );
+    nav.go_in(Endpoint::home(), scroll_element.get());
     ssr_site.refetch();
   };
 
@@ -322,7 +268,7 @@ pub fn TopNav(
 
   let _on_navigate_login = move |e: MouseEvent| {
     e.prevent_default();
-    navigate_internal(InternalNavigation::new(InternalEndpointData::Login { query: LoginQuery::default() }), scroll_element.get());
+    nav.go_in(Endpoint::login(), scroll_element.get());
   };
 
   let instance_timer_handle = RwSignal::new(None);
@@ -391,54 +337,20 @@ pub fn TopNav(
 
   let search_term = RwSignal::new("".to_owned());
 
-  let on_filter_ssr = move |l: ListingType| {
-    let mut endpoint = endpoint.get();
-    endpoint.set_list((l != ListingType::All).then_some(l));
-    endpoint.clear_page();
-    internal_navigation_url(&InternalNavigation::new(endpoint))
-  };
+  let on_filter_ssr = move |l: ListingType| endpoint.get().with_list((l != ListingType::All).then_some(l)).first_page().url();
 
-  let on_kind_ssr = move |l: SearchType| {
-    let mut endpoint = endpoint.get().search_endpoint();
-    endpoint.set_search_kind((l != SearchType::Posts).then_some(l));
-    endpoint.clear_page();
-    internal_navigation_url(&InternalNavigation::new(endpoint))
-  };
+  let on_kind_ssr = move |l: SearchType| endpoint.get().search_endpoint().with_search_kind((l != SearchType::Posts).then_some(l)).first_page().url();
 
   let highlight_csr_kind = move |l: SearchType| {
-    if l == ssr_kind.get() && use_location().pathname.get().ends_with("/s") { " menu-active" } else { "" }
+    if l == ssr_kind.get() && endpoint.get().is_search() { " menu-active" } else { "" }
   };
 
-  let location_is_root_or_search = location.len() == 1 || location.eq("/s");
-  let location_allows_post_search = location.len() == 1 || location.eq("/s");
-  let disabled_ssr_kind = move |l: SearchType| match l {
-    SearchType::Users | SearchType::Communities => {
-      if location_is_root_or_search {
-        ""
-      } else {
-        "menu-disabled"
-      }
-    }
-    SearchType::Posts | SearchType::Comments => {
-      if location_allows_post_search || ssr_name.get().len() > 0 {
-        ""
-      } else {
-        "menu-disabled"
-      }
-    }
-    _ => "",
-  };
+  let disabled_ssr_kind = move |l: SearchType| if endpoint.get().allows_search_kind(l) { "" } else { "menu-disabled" };
 
   let on_csr_kind_click = move |l: SearchType| {
     move |e: MouseEvent| {
       e.prevent_default();
-      let person_id = endpoint.get().person_id();
-      let mut destination_endpoint = endpoint.get().search_endpoint();
-      destination_endpoint.set_search_kind((l != SearchType::Posts).then_some(l));
-      destination_endpoint.clear_page();
-      let navigation =
-        with_search_cache(InternalNavigation::new(destination_endpoint), ssr_term.get(), l, ssr_sort.get(), ssr_search_list.get(), person_id);
-      navigate_internal(navigation, scroll_element.get());
+      nav.go_in(endpoint.get().search_endpoint().with_search_kind((l != SearchType::Posts).then_some(l)).first_page(), scroll_element.get());
       reset_menus();
     }
   };
@@ -450,10 +362,7 @@ pub fn TopNav(
     } else {
       bans.push(l.clone());
     }
-    let mut endpoint = endpoint.get();
-    endpoint.set_bans((!bans.is_empty()).then_some(bans));
-    endpoint.clear_page();
-    internal_navigation_url(&InternalNavigation::new(endpoint))
+    endpoint.get().with_bans((!bans.is_empty()).then_some(bans)).first_page().url()
   };
 
   let highlight_csr_bans = move |l: BanType| {
@@ -468,11 +377,7 @@ pub fn TopNav(
       } else {
         bans.push(l.clone());
       }
-      let mut endpoint = endpoint.get();
-      endpoint.set_bans((!bans.is_empty()).then_some(bans.clone()));
-      endpoint.clear_page();
-      let navigation = with_posts_cache(InternalNavigation::new(endpoint), ssr_list.get(), ssr_sort.get(), bans);
-      navigate_internal(navigation, scroll_element.get());
+      nav.go_in(endpoint.get().with_bans((!bans.is_empty()).then_some(bans)).first_page(), scroll_element.get());
       reset_menus();
     }
   };
@@ -573,7 +478,7 @@ pub fn TopNav(
               <ul class="flex-nowrap items-center menu menu-horizontal">
                 <li>
                   <a
-                    href={internal_navigation_url(&InternalNavigation::new(InternalEndpointData::Home { query: ListingQuery::default() }))}
+                    href={Endpoint::home().url()}
                     class={move || {
                       if input_focus.get() == InputFocusState::Instance { "hidden" } else { "select-none text-xl font-bold whitespace-nowrap py-1/2" }
                     }}
@@ -588,15 +493,7 @@ pub fn TopNav(
                           input_focus.set(InputFocusState::Unfocused);
                         } else {
                           next_page_cursor.set((0, None));
-                          navigate_internal(
-                            with_posts_cache(
-                              InternalNavigation::new(InternalEndpointData::Home { query: ListingQuery::default() }),
-                              ListingType::All,
-                              SortType::Active,
-                              vec![],
-                            ),
-                            scroll_element.get(),
-                          );
+                          nav.go_in(Endpoint::home(), scroll_element.get());
                         }
                       }
                     }}
@@ -994,21 +891,7 @@ pub fn TopNav(
                     on:keypress={move |e: KeyboardEvent| {
                       if e.key_code() == 13 {
                         e.prevent_default();
-                        let person_id = endpoint.get().person_id();
-                        let mut destination_endpoint = endpoint.get().search_endpoint();
-                        destination_endpoint.clear_page();
-                        destination_endpoint.set_search_term(Some(search_term.get()));
-                        navigate_internal(
-                          with_search_cache(
-                            InternalNavigation::new(destination_endpoint),
-                            search_term.get(),
-                            ssr_kind.get(),
-                            ssr_sort.get(),
-                            ssr_search_list.get(),
-                            person_id,
-                          ),
-                          scroll_element.get(),
-                        );
+                        nav.go_in(endpoint.get().search_endpoint().first_page().with_search_term(Some(search_term.get())), scroll_element.get());
                       }
                     }}
                     on:input={move |ev| {
@@ -1053,21 +936,7 @@ pub fn TopNav(
                     }}
                     on:click={move |e: MouseEvent| {
                       e.prevent_default();
-                      let person_id = endpoint.get().person_id();
-                      let mut destination_endpoint = endpoint.get().search_endpoint();
-                      destination_endpoint.clear_page();
-                      destination_endpoint.set_search_term(Some(search_term.get()));
-                      navigate_internal(
-                        with_search_cache(
-                          InternalNavigation::new(destination_endpoint),
-                          search_term.get(),
-                          ssr_kind.get(),
-                          ssr_sort.get(),
-                          ssr_search_list.get(),
-                          person_id,
-                        ),
-                        scroll_element.get(),
-                      );
+                      nav.go_in(endpoint.get().search_endpoint().first_page().with_search_term(Some(search_term.get())), scroll_element.get());
                     }}
                   >
                     <Icon icon={Icon::Search} />
@@ -1175,7 +1044,7 @@ pub fn TopNav(
                       <li>
                         <form
                           method="post"
-                          action={internal_navigation_url(&InternalNavigation::new(InternalEndpointData::Login { query: LoginQuery::default() }))}
+                          action={Endpoint::login().url()}
                           class="p-0"
                         >
                           <input
@@ -1190,10 +1059,7 @@ pub fn TopNav(
                               e.prevent_default();
                               let passed = expect_context::<RwSignal<PassedUrl>>();
                               passed.set(PassedUrl(Some(endpoint.get())));
-                              navigate_internal(
-                                InternalNavigation::new(InternalEndpointData::Login { query: LoginQuery::default() }),
-                                scroll_element.get(),
-                              );
+                              nav.go_in(Endpoint::login(), scroll_element.get());
                             }}
                           >
                             <Icon icon={Icon::SignIn} />

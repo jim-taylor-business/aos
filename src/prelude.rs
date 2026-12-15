@@ -36,7 +36,7 @@ pub struct OnlineSetter(pub bool);
 #[derive(Clone, Debug, PartialEq)]
 pub struct NotificationsRefresh(pub bool);
 #[derive(Clone, Debug, Default)]
-pub struct PassedUrl(pub Option<InternalEndpointData>);
+pub struct PassedUrl(pub Option<Endpoint>);
 #[derive(Clone, Debug, Default)]
 pub struct SelectedText(pub Option<String>);
 

@@ -156,7 +156,7 @@ pub fn App() -> impl IntoView {
   let ssr_site = Resource::new(
     move || (get_auth_cookie.get(), get_instance_cookie.get()),
     move |(auth, instance)| async move {
-      log!("ONLINE {}", online.get_untracked().0);
+      // log!("ONLINE {}", online.get_untracked().0);
       #[cfg(feature = "ssr")]
       let inline_cache = true;
       #[cfg(not(feature = "ssr"))]
@@ -177,7 +177,7 @@ pub fn App() -> impl IntoView {
   );
 
   provide_context(ssr_site);
-  provide_context(RwSignal::new(PassedUrl(Some(InternalEndpointData::Home { query: ListingQuery::default() }))));
+  provide_context(RwSignal::new(PassedUrl(Some(Endpoint::home()))));
 
   let selected_text = RwSignal::new(SelectedText(None));
   provide_context(selected_text);
@@ -243,16 +243,16 @@ pub fn App() -> impl IntoView {
       <Link rel="manifest" href="/manifest.json" />
       <Router>
         <Routes fallback={NotFound}>
-          <ParentRoute path={InternalEndpoint::<DefaultProps>::route()} view={Root} ssr={SsrMode::Async}>
-            <Route path={InternalEndpoint::<DefaultProps>::route()} view={Default} />
-            <Route path={InternalEndpoint::<PostProps>::route()} view={Post} />
-            <Route path={InternalEndpoint::<CommunityProps>::route()} view={Community} />
-            <Route path={InternalEndpoint::<UserProps>::route()} view={User} />
-            <Route path={InternalEndpoint::<DefaultSearchProps>::route()} view={DefaultSearch} />
-            <Route path={InternalEndpoint::<PostSearchProps>::route()} view={PostSearch} />
-            <Route path={InternalEndpoint::<CommunitySearchProps>::route()} view={CommunitySearch} />
-            <Route path={InternalEndpoint::<UserSearchProps>::route()} view={UserSearch} />
-            <Route path={InternalEndpoint::<LoginProps>::route()} view={Login} />
+          <ParentRoute path={HomeRoute::pattern()} view={Root} ssr={SsrMode::Async}>
+            <Route path={HomeRoute::pattern()} view={routed::<HomeRoute, _>(Default)} />
+            <Route path={PostRoute::pattern()} view={routed::<PostRoute, _>(Post)} />
+            <Route path={CommunityRoute::pattern()} view={routed::<CommunityRoute, _>(Community)} />
+            <Route path={UserRoute::pattern()} view={routed::<UserRoute, _>(User)} />
+            <Route path={SearchRoute::pattern()} view={routed::<SearchRoute, _>(DefaultSearch)} />
+            <Route path={PostSearchRoute::pattern()} view={routed::<PostSearchRoute, _>(PostSearch)} />
+            <Route path={CommunitySearchRoute::pattern()} view={routed::<CommunitySearchRoute, _>(CommunitySearch)} />
+            <Route path={UserSearchRoute::pattern()} view={routed::<UserSearchRoute, _>(UserSearch)} />
+            <Route path={LoginRoute::pattern()} view={routed::<LoginRoute, _>(Login)} />
           </ParentRoute>
         </Routes>
       </Router>

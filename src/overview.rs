@@ -8,13 +8,11 @@ use leptos_use_scroll::{UseScrollOptions, use_scroll_with_options};
 
 #[component]
 pub fn Default() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<DefaultProps>::new();
   view! { <Overview /> }
 }
 
 #[component]
 pub fn Community() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<CommunityProps>::new();
   view! { <Overview /> }
 }
 
@@ -27,7 +25,7 @@ pub async fn toggle_subscription(community_id: i32, follow: bool) -> Result<Opti
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&InternalEndpointData::Home { query: ListingQuery { error: Some(serde_json::to_string(&e)?), ..ListingQuery::default() } }.url());
+      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
       Ok(None)
     }
   }
@@ -37,15 +35,13 @@ pub async fn toggle_subscription(community_id: i32, follow: bool) -> Result<Opti
 pub fn Overview() -> impl IntoView {
   let i18n = use_i18n();
 
-  let InternalEndpointSignals {
-    endpoint,
-    community_name: ssr_name,
-    listing_list: ssr_list,
-    listing_sort: ssr_sort,
-    listing_page: ssr_page,
-    listing_bans: ssr_bans,
-    ..
-  } = use_internal_endpoint_signals();
+  let endpoint = use_endpoint();
+  let ssr_name = endpoint.select(|endpoint| endpoint.community_name().map(str::to_owned));
+  let ssr_list = endpoint.select(Endpoint::list);
+  let ssr_sort = endpoint.select(Endpoint::sort);
+  let ssr_page = endpoint.select(Endpoint::cursor_pages);
+  let ssr_bans = endpoint.select(Endpoint::bans);
+  let nav = use_navigator();
 
   let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
   let next_page_cursor: RwSignal<(usize, Option<PaginationCursor>)> = RwSignal::new((0, None));
@@ -84,14 +80,14 @@ pub fn Overview() -> impl IntoView {
                 st.push((key, next_page));
               }
             }
-            let destination = endpoint.get().with_listing_page(st.clone());
+            let destination = endpoint.get().with_cursor_pages(st.clone());
 
             #[cfg(not(feature = "ssr"))]
             if let Some(se) = on_scroll_element.get() {
               let params = destination.query_string();
               spawn_local_scoped(async move {
                 let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
-                navigate_internal_pagination(InternalNavigation::new(destination));
+                nav.paginate(destination);
               });
             }
           }
@@ -527,7 +523,7 @@ pub fn Overview() -> impl IntoView {
                           if let Some(PaginationCursor(page_id)) = page_cursor {
                             let mut st: Vec<(usize, String)> = vec![];
                             st.push((key, page_id));
-                            let destination = endpoint.get().with_listing_page(st.clone());
+                            let destination = endpoint.get().with_cursor_pages(st.clone());
                             #[cfg(not(feature = "ssr"))]
                             set_timeout_with_handle(
                               move || {
@@ -557,13 +553,13 @@ pub fn Overview() -> impl IntoView {
                                         }).is_none() {
                                           st.push((key, page_id));
                                         }
-                                        let destination = endpoint.get().with_listing_page(st);
+                                        let destination = endpoint.get().with_cursor_pages(st);
                                         let params = destination.query_string();
                                         spawn_local_scoped(async move {
                                           if let Some(se) = on_scroll_element.get_untracked() {
                                             let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
                                           }
-                                          navigate_internal_pagination(InternalNavigation::new(destination));
+                                          nav.paginate(destination);
                                         });
                                       }
 
@@ -577,7 +573,7 @@ pub fn Overview() -> impl IntoView {
                               <Show when={move || { show_next.get() }} fallback={|| {}}>
                                 <div class="flex py-4 px-8 justify-end{}">
                                   <A
-                                    href={internal_navigation_url(&InternalNavigation::new(destination.clone()))}
+                                    href={destination.clone().url()}
                                     attr:class="btn btn-soft"
                                   >
                                     {t!(i18n, next)}

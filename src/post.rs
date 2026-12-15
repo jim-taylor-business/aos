@@ -7,10 +7,12 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 
 #[component]
 pub fn Post() -> impl IntoView {
-  let _route_endpoint = InternalEndpoint::<PostProps>::new();
   let i18n = use_i18n();
   let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
-  let InternalEndpointSignals { endpoint, post_id, post_sort: ssr_sort, .. } = use_internal_endpoint_signals();
+  let endpoint = use_endpoint();
+  let post_id = endpoint.select(|endpoint| endpoint.post_id().map(str::to_owned));
+  let ssr_sort = endpoint.select(Endpoint::post_sort);
+  let nav = use_navigator();
 
   let post_id = Signal::derive(move || post_id.get().and_then(|id| id.parse::<i32>().ok()));
   let online = expect_context::<RwSignal<OnlineSetter>>();
@@ -91,11 +93,7 @@ pub fn Post() -> impl IntoView {
 
   let _on_sort_click = move |s: CommentSortType| {
     move |_e: MouseEvent| {
-      let mut destination = endpoint.get();
-      if let InternalEndpointData::Post { query, .. } = &mut destination {
-        query.sort = (s != CommentSortType::Top).then_some(s);
-      }
-      navigate_internal(InternalNavigation::new(destination), Some(on_scroll_element));
+      nav.go_in(endpoint.get().with_post_sort((s != CommentSortType::Top).then_some(s)), Some(on_scroll_element));
     }
   };
 
@@ -262,7 +260,7 @@ pub fn Post() -> impl IntoView {
                           post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
                         )
                       };
-                      internal_navigation_url(&InternalNavigation::new(InternalEndpointData::Community { name, query: ListingQuery::default() }))
+                      Endpoint::community(name).url()
                     });
 
                     let a = post_response.get().post_view.creator.actor_id;
@@ -308,16 +306,7 @@ pub fn Post() -> impl IntoView {
                           {t!(i18n, post_by)}
                           <A
                             href={move || {
-                              internal_navigation_url(&InternalNavigation::new(
-                                InternalEndpointData::User {
-                                  name: creator_name.clone(),
-                                  query: UserQuery {
-                                    page: None,
-                                    person_id: Some(post_response.get().post_view.creator.id.0),
-                                    ..UserQuery::default()
-                                  },
-                                },
-                              ))
+                              Endpoint::user(creator_name.clone()).with_person(post_response.get().post_view.creator.id.0).url()
                             }}
                             attr:class="inline wrap-anywhere hover:text-secondary"
                           >
@@ -338,7 +327,7 @@ pub fn Post() -> impl IntoView {
                                   post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
                                 )
                               };
-                              navigate_internal(InternalNavigation::new(InternalEndpointData::Community { name, query: ListingQuery::default() }), None);
+                              nav.go(Endpoint::community(name));
                             }}
                           >
                             <span lang={move || languages.get().get(post_response.get().post_view.post.language_id.0.abs() as usize).map(|l| if l.id.0 == 0 { "".into() } else { l.code.clone() } )} class="overflow-y-auto" inner_html={community_title_encoded} />
@@ -353,12 +342,7 @@ pub fn Post() -> impl IntoView {
                           if let Some(d) = url.get() {
                             d.inner().to_string()
                           } else {
-                            internal_navigation_url(&InternalNavigation::new(
-                              InternalEndpointData::Post {
-                                id: post_response.get().post_view.post.id.0.to_string(),
-                                query: PostQuery::default(),
-                              },
-                            ))
+                            Endpoint::post(post_response.get().post_view.post.id.0.to_string()).url()
                           }
                         }}
                       >

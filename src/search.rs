@@ -8,42 +8,36 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 
 #[component]
 pub fn PostSearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<PostSearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn CommunitySearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<CommunitySearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn UserSearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<UserSearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn DefaultSearch() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<DefaultSearchProps>::new();
   view! { <Search /> }
 }
 
 #[component]
 pub fn Search() -> impl IntoView {
   let i18n = use_i18n();
-  let InternalEndpointSignals {
-    endpoint,
-    community_name: ssr_name,
-    search_kind: ssr_kind,
-    search_list: ssr_list,
-    search_sort: ssr_sort,
-    search_page: ssr_page,
-    search_term: ssr_term,
-    person_id,
-    ..
-  } = use_internal_endpoint_signals();
+  let endpoint = use_endpoint();
+  let ssr_name = endpoint.select(|endpoint| endpoint.community_name().map(str::to_owned));
+  let ssr_kind = endpoint.select(Endpoint::search_kind);
+  let ssr_list = endpoint.select(Endpoint::list_param);
+  let ssr_sort = endpoint.select(Endpoint::sort);
+  let ssr_page = endpoint.select(Endpoint::numbered_pages);
+  let ssr_term = endpoint.select(Endpoint::search_term);
+  let person_id = endpoint.select(Endpoint::person_id);
+  let nav = use_navigator();
   let next_page_cursor: RwSignal<(usize, usize)> = RwSignal::new((0, 1));
 
   let loading = RwSignal::new(false);
@@ -76,13 +70,13 @@ pub fn Search() -> impl IntoView {
             if st.iter().find(|s| **s == key).is_none() {
               st.push(key);
             }
-            let destination = endpoint.get().with_page(st);
+            let destination = endpoint.get().with_pages(st);
             let params = destination.query_string();
             spawn_local_scoped(async move {
               if let Some(se) = on_scroll_element.get() {
                 let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
               }
-              navigate_internal_pagination(InternalNavigation::new(destination));
+              nav.paginate(destination);
             });
           }
         }
@@ -255,7 +249,7 @@ pub fn Search() -> impl IntoView {
                           if key > 1 && len > 0 {
                             let mut st = vec![];
                             st.push(key);
-                            let link_destination = endpoint.get().with_page(st.clone());
+                            let link_destination = endpoint.get().with_pages(st.clone());
                             #[cfg(not(feature = "ssr"))]
                             set_timeout_with_handle(
                               move || {
@@ -276,13 +270,13 @@ pub fn Search() -> impl IntoView {
                                     if st.iter().find(|s| **s == key).is_none() {
                                       st.push(key);
                                     }
-                                    let destination = endpoint.get().with_page(st);
+                                    let destination = endpoint.get().with_pages(st);
                                     let params = destination.query_string();
                                     spawn_local_scoped(async move {
                                       if let Some(se) = on_scroll_element.get_untracked() {
                                         let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
                                       }
-                                      navigate_internal_pagination(InternalNavigation::new(destination));
+                                      nav.paginate(destination);
                                     });
                                   }
 
@@ -294,7 +288,7 @@ pub fn Search() -> impl IntoView {
                               <Show when={move || { show_next.get() }} fallback={|| {}}>
                                 <div class="flex py-4 px-8 justify-end{}">
                                   <A
-                                    href={internal_navigation_url(&InternalNavigation::new(link_destination.clone()))}
+                                    href={link_destination.clone().url()}
                                     attr:class="btn btn-soft"
                                   >
                                     {t!(i18n, next)}

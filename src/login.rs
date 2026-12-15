@@ -40,17 +40,15 @@ pub async fn login_fn(username_or_email: String, password: String, uri: String) 
     Ok(LoginResponse { jwt, .. }) => {
       let response = expect_context::<leptos_axum::ResponseOptions>();
       let _ = set_response_cookie(&response, "jwt", jwt.unwrap_or_default().into_inner());
-      if let Ok(endpoint) = serde_json::from_str::<InternalEndpointData>(&uri)
-        && !matches!(&endpoint, InternalEndpointData::Other { .. })
-      {
+      if let Ok(endpoint) = serde_json::from_str::<Endpoint>(&uri) {
         redirect(&endpoint.url());
       } else {
-        redirect(&InternalEndpointData::Home { query: ListingQuery::default() }.url());
+        redirect(&Endpoint::home().url());
       }
       Ok(())
     }
     Err(e) => {
-      redirect(&InternalEndpointData::Login { query: LoginQuery { error: Some(serde_json::to_string(&e)?) } }.url());
+      redirect(&Endpoint::login().with_error(serde_json::to_string(&e)?).url());
       Ok(())
     }
   }
@@ -59,7 +57,8 @@ pub async fn login_fn(username_or_email: String, password: String, uri: String) 
 #[component]
 pub fn LoginForm() -> impl IntoView {
   let i18n = use_i18n();
-  let InternalEndpointSignals { error_query: ssr_error, .. } = use_internal_endpoint_signals();
+  let ssr_error = use_endpoint().select(|endpoint| endpoint.error().map(str::to_owned));
+  let nav = use_navigator();
   let name = RwSignal::new(String::new());
   let password = RwSignal::new(String::new());
   let login = ServerAction::<LoginFn>::new();
@@ -103,9 +102,9 @@ pub fn LoginForm() -> impl IntoView {
           set_auth_cookie.set(Some(jwt.clone().into_inner()));
           ssr_site.refetch();
           if let PassedUrl(Some(endpoint)) = passed.get() {
-            navigate_internal(InternalNavigation::new(endpoint), None);
+            nav.go(endpoint);
           } else {
-            navigate_internal(InternalNavigation::new(InternalEndpointData::Home { query: ListingQuery::default() }), None);
+            nav.go(Endpoint::home());
           }
         }
         Ok(LoginResponse { jwt: None, .. }) => {
@@ -139,7 +138,7 @@ pub fn LoginForm() -> impl IntoView {
             serde_json::to_string(&if let PassedUrl(Some(endpoint)) = passed.get() {
               endpoint
             } else {
-              InternalEndpointData::Home { query: ListingQuery::default() }
+              Endpoint::home()
             })
             .expect("internal endpoints are serializable")
           }}
@@ -232,7 +231,6 @@ pub fn TextInput(
 
 #[component]
 pub fn Login() -> impl IntoView {
-  let _endpoint = InternalEndpoint::<LoginProps>::new();
   let i18n = use_i18n();
   let ReadThemeCookie(get_theme_cookie) = expect_context::<ReadThemeCookie>();
   let on_scroll_element = NodeRef::<Div>::new();

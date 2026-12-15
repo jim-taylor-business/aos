@@ -6,7 +6,8 @@ use leptos_use_intersection_observer::{UseIntersectionObserverOptions, use_inter
 #[component]
 pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwSignal<(usize, Option<PaginationCursor>)>) -> impl IntoView {
   let i18n = use_i18n();
-  let InternalEndpointSignals { post_sort: ssr_sort, .. } = use_internal_endpoint_signals();
+  let ssr_sort = use_endpoint().select(Endpoint::post_sort);
+  let nav = use_navigator();
 
   let reply_show = RwSignal::new(None);
   let content = RwSignal::new(String::default());
@@ -190,12 +191,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                   <div class="pt-2 px-4">
                     <A
                       href={move || {
-                        internal_navigation_url(&InternalNavigation::new(
-                          InternalEndpointData::Post {
-                            id: post_response.get().post_view.post.id.0.to_string(),
-                            query: PostQuery::default(),
-                          },
-                        ))
+                        Endpoint::post(post_response.get().post_view.post.id.0.to_string()).url()
                       }}
                       attr:class="block hover:text-accent"
                     >
@@ -209,12 +205,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                       if let Some(d) = url.get() {
                         d.inner().to_string()
                       } else {
-                        internal_navigation_url(&InternalNavigation::new(
-                          InternalEndpointData::Post {
-                            id: post_response.get().post_view.post.id.0.to_string(),
-                            query: PostQuery::default(),
-                          },
-                        ))
+                        Endpoint::post(post_response.get().post_view.post.id.0.to_string()).url()
                       }
                     }}
                   >
@@ -263,12 +254,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                       {t!(i18n, post_by)}
                       <A
                         href={move || {
-                          internal_navigation_url(&InternalNavigation::new(
-                            InternalEndpointData::User {
-                              name: creator_name.clone(),
-                              query: UserQuery { page: None, person_id: Some(post_response.get().post_view.creator.id.0), ..UserQuery::default() },
-                            },
-                          ))
+                          Endpoint::user(creator_name.clone()).with_person(post_response.get().post_view.creator.id.0).url()
                         }}
                         attr:class="inline wrap-anywhere hover:text-secondary"
                       >
@@ -277,20 +263,18 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                       {t!(i18n, post_in)}
                       <a
                         class="inline wrap-anywhere hover:text-secondary"
-                        href={internal_navigation_url(&InternalNavigation::new(
-                          InternalEndpointData::Community {
-                            name: if post_response.get().post_view.community.local {
-                              post_response.get().post_view.community.name.clone()
-                            } else {
-                              format!(
-                                "{}@{}",
-                                post_response.get().post_view.community.name,
-                                post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
-                              )
-                            },
-                            query: ListingQuery::default(),
+                        href={Endpoint::community(
+                          if post_response.get().post_view.community.local {
+                            post_response.get().post_view.community.name.clone()
+                          } else {
+                            format!(
+                              "{}@{}",
+                              post_response.get().post_view.community.name,
+                              post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
+                            )
                           },
-                        ))}
+                        )
+                        .url()}
                         on:click={move |e: MouseEvent| {
                           e.prevent_default();
                           let community_name = if post_response.get().post_view.community.local {
@@ -302,20 +286,8 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                               post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
                             )
                           };
-                          let endpoint = InternalEndpointData::Community { name: community_name, query: ListingQuery::default() };
-                          let navigation = InternalNavigation::new(endpoint.clone()).with_cache_entry(
-                            internal_posts_cache_entry(
-                              &endpoint,
-                              ListingType::All,
-                              SortType::Active,
-                              &[],
-                              get_auth_cookie.get_untracked(),
-                              get_instance_cookie.get_untracked(),
-                            )
-                            .expect("community navigation has a posts cache key"),
-                          );
                           next_page_cursor.set((0, None));
-                          navigate_internal(navigation, None);
+                          nav.go(Endpoint::community(community_name));
                         }}
                       >
                         <span class="overflow-y-auto" inner_html={community_title_encoded} />

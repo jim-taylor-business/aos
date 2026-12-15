@@ -7,15 +7,15 @@
   "description": "A.O.S",
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
-    "daisyui": "^5.8.2"
+    "daisyui": "^5.8.3"
   },
   "keywords": [],
   "license": "MIT",
   "main": "index.js",
   "name": "aos",
   "scripts": {
-    "build": "npx tailwindcss -i ./input.css -o ./style/output.css",
-    "watch": "npx tailwindcss -i ./input.css -o ./style/output.css --watch"
+    "build": "npx tailwindcss -i tailwind.css -o ./style/output.css",
+    "watch": "npx tailwindcss -i tailwind.css -o ./style/output.css --watch"
   },
   "version": "1.0.0"
 }

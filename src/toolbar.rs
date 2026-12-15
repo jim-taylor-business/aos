@@ -9,7 +9,7 @@ pub async fn vote_post_fn(post_id: i32, score: i16) -> Result<Option<PostRespons
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&InternalEndpointData::Home { query: ListingQuery { error: Some(serde_json::to_string(&e)?), ..ListingQuery::default() } }.url());
+      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
       Ok(None)
     }
   }
@@ -24,7 +24,7 @@ pub async fn save_post_fn(post_id: i32, save: bool) -> Result<Option<PostRespons
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&InternalEndpointData::Home { query: ListingQuery { error: Some(serde_json::to_string(&e)?), ..ListingQuery::default() } }.url());
+      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
       Ok(None)
     }
   }
@@ -39,7 +39,7 @@ pub async fn block_user_fn(person_id: i32, block: bool) -> Result<Option<BlockPe
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&InternalEndpointData::Home { query: ListingQuery { error: Some(serde_json::to_string(&e)?), ..ListingQuery::default() } }.url());
+      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
       Ok(None)
     }
   }
@@ -76,7 +76,7 @@ pub async fn report_post_fn(post_id: i32, reason: String) -> Result<Option<PostR
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&InternalEndpointData::Home { query: ListingQuery { error: Some(serde_json::to_string(&e)?), ..ListingQuery::default() } }.url());
+      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
       Ok(None)
     }
   }
@@ -206,7 +206,7 @@ pub fn PostToolbar(
   let report_validation = RwSignal::new(String::from(""));
   let report_form_show = RwSignal::new(false);
 
-  let InternalEndpointSignals { error_query: ssr_error, .. } = use_internal_endpoint_signals();
+  let ssr_error = use_endpoint().select(|endpoint| endpoint.error().map(str::to_owned));
 
   if let Some(e) = ssr_error.get() {
     let le = serde_json::from_str::<LemmyAppError>(&e[..]);

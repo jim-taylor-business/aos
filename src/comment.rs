@@ -53,6 +53,7 @@ pub fn Comment(
   selected_drag_offset: RwSignal<(usize, f64, i32)>,
 ) -> impl IntoView {
   let i18n = use_i18n();
+  let nav = use_navigator();
   let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let online = expect_context::<RwSignal<OnlineSetter>>();
   let ReadInstanceCookie(get_instance_cookie) = expect_context::<ReadInstanceCookie>();
@@ -748,25 +749,12 @@ pub fn Comment(
               {t!(i18n, post_by)}
               <A
                 href={move || {
-                  internal_navigation_url(&InternalNavigation::new(
-                    InternalEndpointData::User {
-                      name: creator_name.get(),
-                      query: UserQuery { page: None, person_id: Some(comment_view.get().creator.id.0), ..UserQuery::default() },
-                    },
-                  ))
+                  Endpoint::user(creator_name.get()).with_person(comment_view.get().creator.id.0).url()
                 }}
                 attr:class="text-sm hover:text-secondary"
                 on:click={move |e| {
                   e.prevent_default();
-                  navigate_internal(
-                    InternalNavigation::new(
-                      InternalEndpointData::User {
-                        name: creator_name.get(),
-                        query: UserQuery { page: None, person_id: Some(comment_view.get().creator.id.0), ..UserQuery::default() },
-                      },
-                    ),
-                    None,
-                  );
+                  nav.go(Endpoint::user(creator_name.get()).with_person(comment_view.get().creator.id.0));
                 }}
               >
                 <span inner_html={creator_name_encoded.get()} />
