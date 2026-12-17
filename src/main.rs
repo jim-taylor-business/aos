@@ -77,10 +77,10 @@ fn main() {
   });
 }
 
-#[cfg(feature = "csr")]
-pub fn main() {
-  use aos::*;
-  use leptos::mount::mount_to_body;
-  console_error_panic_hook::set_once();
-  mount_to_body(App);
-}
+// #[cfg(feature = "csr")]
+// pub fn main() {
+//   use aos::*;
+//   use leptos::mount::mount_to_body;
+//   console_error_panic_hook::set_once();
+//   mount_to_body(App);
+// }

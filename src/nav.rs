@@ -12,7 +12,7 @@ pub async fn logout_fn() -> Result<(), ServerFnError> {
       Ok(())
     }
     Err(e) => {
-      redirect(&Endpoint::login().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Login).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(())
     }
   }
@@ -21,7 +21,7 @@ pub async fn logout_fn() -> Result<(), ServerFnError> {
 #[server]
 pub async fn search_action(term: String) -> Result<(), ServerFnError> {
   use leptos_axum::redirect;
-  redirect(&Endpoint::search(Scope::Site).with_search_term(Some(term)).url());
+  redirect(&Endpoint::new(Page::Search).with(TERM_QUERY, Some(term)).url());
   Ok(())
 }
 
@@ -63,13 +63,13 @@ pub fn TopNav(
   let _online = expect_context::<RwSignal<OnlineSetter>>();
 
   let endpoint = use_endpoint();
-  let nav = use_navigator();
-  let post_id = endpoint.select(|endpoint| endpoint.post_id().map(str::to_owned));
-  let ssr_list = endpoint.select(Endpoint::list);
-  let sort_type = endpoint.select(Endpoint::sort_param);
-  let ssr_term = endpoint.select(Endpoint::search_term);
-  let ssr_kind = endpoint.select(Endpoint::search_kind);
-  let ssr_bans = endpoint.select(Endpoint::bans);
+  let nav = use_navigator().scrolling(scroll_element);
+  let post_id = endpoint.param(POST_PARAM);
+  let ssr_list = endpoint.query(LIST_QUERY);
+  let sort_type = endpoint.found(SORT_QUERY);
+  let ssr_term = endpoint.query(TERM_QUERY);
+  let ssr_kind = endpoint.query(KIND_QUERY);
+  let ssr_bans = endpoint.query(BANS_QUERY);
   let ssr_sort = Memo::new(move |_| sort_type.get().unwrap_or(default_sort.get().unwrap_or(SortType::Active)));
   let ssr_id = Memo::new(move |_| if lost_path.is_some() { String::new() } else { post_id.get().unwrap_or_default() });
 
@@ -169,12 +169,14 @@ pub fn TopNav(
     }
   };
 
-  let on_sort_ssr = move |s: SortType| endpoint.get().with_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s)).first_page().url();
+  let on_sort_ssr = move |s: SortType| {
+    endpoint.get().with(SORT_QUERY, (default_sort.get().unwrap_or(SortType::Active) != s).then_some(s)).without(PAGE_QUERY).url()
+  };
 
   let on_sort_click = move |s: SortType| {
     move |e: MouseEvent| {
       e.prevent_default();
-      nav.go_in(endpoint.get().with_sort((default_sort.get().unwrap_or(SortType::Active) != s).then_some(s)).first_page(), scroll_element.get());
+      nav.go(endpoint.get().with(SORT_QUERY, (default_sort.get().unwrap_or(SortType::Active) != s).then_some(s)).without(PAGE_QUERY), Nav::FRESH);
       reset_menus();
     }
   };
@@ -182,7 +184,7 @@ pub fn TopNav(
   let on_csr_filter_click = move |l: ListingType| {
     move |e: MouseEvent| {
       e.prevent_default();
-      nav.go_in(endpoint.get().with_list((l != ListingType::All).then_some(l)).first_page(), scroll_element.get());
+      nav.go(endpoint.get().with(LIST_QUERY, (l != ListingType::All).then_some(l)).without(PAGE_QUERY), Nav::FRESH);
       reset_menus();
     }
   };
@@ -240,7 +242,7 @@ pub fn TopNav(
         se.set_scroll_left(0i32);
       }
     }
-    nav.go_in(Endpoint::home(), scroll_element.get());
+    nav.go(Endpoint::new(Page::Home), Nav::FRESH);
     ssr_site.refetch();
   };
 
@@ -268,7 +270,7 @@ pub fn TopNav(
 
   let _on_navigate_login = move |e: MouseEvent| {
     e.prevent_default();
-    nav.go_in(Endpoint::login(), scroll_element.get());
+    nav.go(Endpoint::new(Page::Login), Nav::LINK);
   };
 
   let instance_timer_handle = RwSignal::new(None);
@@ -337,20 +339,22 @@ pub fn TopNav(
 
   let search_term = RwSignal::new("".to_owned());
 
-  let on_filter_ssr = move |l: ListingType| endpoint.get().with_list((l != ListingType::All).then_some(l)).first_page().url();
+  let on_filter_ssr = move |l: ListingType| endpoint.get().with(LIST_QUERY, (l != ListingType::All).then_some(l)).without(PAGE_QUERY).url();
 
-  let on_kind_ssr = move |l: SearchType| endpoint.get().search_endpoint().with_search_kind((l != SearchType::Posts).then_some(l)).first_page().url();
+  let on_kind_ssr = move |l: SearchType| {
+    endpoint.get().search_endpoint().with(KIND_QUERY, (l != SearchType::Posts).then_some(l)).without(PAGE_QUERY).url()
+  };
 
   let highlight_csr_kind = move |l: SearchType| {
     if l == ssr_kind.get() && endpoint.get().is_search() { " menu-active" } else { "" }
   };
 
-  let disabled_ssr_kind = move |l: SearchType| if endpoint.get().allows_search_kind(l) { "" } else { "menu-disabled" };
+  let disabled_ssr_kind = move |l: SearchType| if endpoint.get().searches(l) { "" } else { "menu-disabled" };
 
   let on_csr_kind_click = move |l: SearchType| {
     move |e: MouseEvent| {
       e.prevent_default();
-      nav.go_in(endpoint.get().search_endpoint().with_search_kind((l != SearchType::Posts).then_some(l)).first_page(), scroll_element.get());
+      nav.go(endpoint.get().search_endpoint().with(KIND_QUERY, (l != SearchType::Posts).then_some(l)).without(PAGE_QUERY), Nav::FRESH);
       reset_menus();
     }
   };
@@ -362,7 +366,7 @@ pub fn TopNav(
     } else {
       bans.push(l.clone());
     }
-    endpoint.get().with_bans((!bans.is_empty()).then_some(bans)).first_page().url()
+    endpoint.get().with(BANS_QUERY, (!bans.is_empty()).then_some(bans)).without(PAGE_QUERY).url()
   };
 
   let highlight_csr_bans = move |l: BanType| {
@@ -377,7 +381,7 @@ pub fn TopNav(
       } else {
         bans.push(l.clone());
       }
-      nav.go_in(endpoint.get().with_bans((!bans.is_empty()).then_some(bans)).first_page(), scroll_element.get());
+      nav.go(endpoint.get().with(BANS_QUERY, (!bans.is_empty()).then_some(bans)).without(PAGE_QUERY), Nav::FRESH);
       reset_menus();
     }
   };
@@ -478,7 +482,7 @@ pub fn TopNav(
               <ul class="flex-nowrap items-center menu menu-horizontal">
                 <li>
                   <a
-                    href={Endpoint::home().url()}
+                    href={Endpoint::new(Page::Home).url()}
                     class={move || {
                       if input_focus.get() == InputFocusState::Instance { "hidden" } else { "select-none text-xl font-bold whitespace-nowrap py-1/2" }
                     }}
@@ -493,7 +497,7 @@ pub fn TopNav(
                           input_focus.set(InputFocusState::Unfocused);
                         } else {
                           next_page_cursor.set((0, None));
-                          nav.go_in(Endpoint::home(), scroll_element.get());
+                          nav.go(Endpoint::new(Page::Home), Nav::FRESH);
                         }
                       }
                     }}
@@ -891,7 +895,7 @@ pub fn TopNav(
                     on:keypress={move |e: KeyboardEvent| {
                       if e.key_code() == 13 {
                         e.prevent_default();
-                        nav.go_in(endpoint.get().search_endpoint().first_page().with_search_term(Some(search_term.get())), scroll_element.get());
+                        nav.go(endpoint.get().search_endpoint().without(PAGE_QUERY).with(TERM_QUERY, Some(search_term.get())), Nav::FRESH);
                       }
                     }}
                     on:input={move |ev| {
@@ -936,7 +940,7 @@ pub fn TopNav(
                     }}
                     on:click={move |e: MouseEvent| {
                       e.prevent_default();
-                      nav.go_in(endpoint.get().search_endpoint().first_page().with_search_term(Some(search_term.get())), scroll_element.get());
+                      nav.go(endpoint.get().search_endpoint().without(PAGE_QUERY).with(TERM_QUERY, Some(search_term.get())), Nav::FRESH);
                     }}
                   >
                     <Icon icon={Icon::Search} />
@@ -1044,7 +1048,7 @@ pub fn TopNav(
                       <li>
                         <form
                           method="post"
-                          action={Endpoint::login().url()}
+                          action={Endpoint::new(Page::Login).url()}
                           class="p-0"
                         >
                           <input
@@ -1059,7 +1063,7 @@ pub fn TopNav(
                               e.prevent_default();
                               let passed = expect_context::<RwSignal<PassedUrl>>();
                               passed.set(PassedUrl(Some(endpoint.get())));
-                              nav.go_in(Endpoint::login(), scroll_element.get());
+                              nav.go(Endpoint::new(Page::Login), Nav::LINK);
                             }}
                           >
                             <Icon icon={Icon::SignIn} />

@@ -749,12 +749,12 @@ pub fn Comment(
               {t!(i18n, post_by)}
               <A
                 href={move || {
-                  Endpoint::user(creator_name.get()).with_person(comment_view.get().creator.id.0).url()
+                  Endpoint::new(Page::User).with_param(USER_PARAM, creator_name.get()).with(PERSON_ID_QUERY, Some(comment_view.get().creator.id.0)).url()
                 }}
                 attr:class="text-sm hover:text-secondary"
                 on:click={move |e| {
                   e.prevent_default();
-                  nav.go(Endpoint::user(creator_name.get()).with_person(comment_view.get().creator.id.0));
+                  nav.go(Endpoint::new(Page::User).with_param(USER_PARAM, creator_name.get()).with(PERSON_ID_QUERY, Some(comment_view.get().creator.id.0)), Nav::LINK);
                 }}
               >
                 <span inner_html={creator_name_encoded.get()} />

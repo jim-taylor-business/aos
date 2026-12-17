@@ -25,7 +25,7 @@ pub async fn toggle_subscription(community_id: i32, follow: bool) -> Result<Opti
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Home).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(None)
     }
   }
@@ -36,11 +36,11 @@ pub fn Overview() -> impl IntoView {
   let i18n = use_i18n();
 
   let endpoint = use_endpoint();
-  let ssr_name = endpoint.select(|endpoint| endpoint.community_name().map(str::to_owned));
-  let ssr_list = endpoint.select(Endpoint::list);
-  let ssr_sort = endpoint.select(Endpoint::sort);
-  let ssr_page = endpoint.select(Endpoint::cursor_pages);
-  let ssr_bans = endpoint.select(Endpoint::bans);
+  let ssr_name = endpoint.param(COMMUNITY_PARAM);
+  let ssr_list = endpoint.query(LIST_QUERY);
+  let ssr_sort = endpoint.query(SORT_QUERY);
+  let ssr_page = endpoint.query(CURSOR_QUERY);
+  let ssr_bans = endpoint.query(BANS_QUERY);
   let nav = use_navigator();
 
   let response_cache = expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>();
@@ -80,14 +80,14 @@ pub fn Overview() -> impl IntoView {
                 st.push((key, next_page));
               }
             }
-            let destination = endpoint.get().with_cursor_pages(st.clone());
+            let destination = endpoint.get().with(CURSOR_QUERY, Some(st.clone()));
 
             #[cfg(not(feature = "ssr"))]
             if let Some(se) = on_scroll_element.get() {
               let params = destination.query_string();
               spawn_local_scoped(async move {
                 let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
-                nav.paginate(destination);
+                nav.go(destination, Nav::MORE);
               });
             }
           }
@@ -523,7 +523,7 @@ pub fn Overview() -> impl IntoView {
                           if let Some(PaginationCursor(page_id)) = page_cursor {
                             let mut st: Vec<(usize, String)> = vec![];
                             st.push((key, page_id));
-                            let destination = endpoint.get().with_cursor_pages(st.clone());
+                            let destination = endpoint.get().with(CURSOR_QUERY, Some(st.clone()));
                             #[cfg(not(feature = "ssr"))]
                             set_timeout_with_handle(
                               move || {
@@ -553,13 +553,13 @@ pub fn Overview() -> impl IntoView {
                                         }).is_none() {
                                           st.push((key, page_id));
                                         }
-                                        let destination = endpoint.get().with_cursor_pages(st);
+                                        let destination = endpoint.get().with(CURSOR_QUERY, Some(st));
                                         let params = destination.query_string();
                                         spawn_local_scoped(async move {
                                           if let Some(se) = on_scroll_element.get_untracked() {
                                             let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
                                           }
-                                          nav.paginate(destination);
+                                          nav.go(destination, Nav::MORE);
                                         });
                                       }
 

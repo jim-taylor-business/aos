@@ -1,4 +1,9 @@
 use crate::prelude::*;
+use leptos_router::PossibleRouteMatch;
+use std::{
+  any::TypeId,
+  sync::{Arc, LazyLock},
+};
 
 const ROOT_SEGMENT: &str = "";
 const POST_SEGMENT: &str = "p";
@@ -7,69 +12,64 @@ const USER_SEGMENT: &str = "u";
 const SEARCH_SEGMENT: &str = "s";
 const LOGIN_SEGMENT: &str = "l";
 
-const ID_PARAM: &str = "id";
-const NAME_PARAM: &str = "name";
+pub const POST_PARAM: &str = "post";
+pub const COMMUNITY_PARAM: &str = "community";
+pub const USER_PARAM: &str = "user";
 
-const LIST_QUERY: &str = "list";
-const SORT_QUERY: &str = "sort";
-const PAGE_QUERY: &str = "page";
-const BANS_QUERY: &str = "bans";
-const TERM_QUERY: &str = "term";
-const KIND_QUERY: &str = "kind";
-const PERSON_ID_QUERY: &str = "person_id";
-const ERROR_QUERY: &str = "error";
+pub const LIST_QUERY: Query<ListingType> = Query::new("list", || ListingType::All);
+pub const SORT_QUERY: Query<SortType> = Query::new("sort", || SortType::Active);
+pub const COMMENT_SORT_QUERY: Query<CommentSortType> = Query::new("sort", || CommentSortType::Top);
+pub const PAGE_QUERY: Query<Vec<usize>> = Query::new("page", || vec![1]);
+pub const CURSOR_QUERY: Query<Vec<(usize, String)>> = Query::new("page", Vec::new);
+pub const BANS_QUERY: Query<Vec<BanType>> = Query::new("bans", Vec::new);
+pub const TERM_QUERY: Query<String> = Query::new("term", String::new);
+pub const KIND_QUERY: Query<SearchType> = Query::new("kind", || SearchType::Posts);
+pub const PERSON_ID_QUERY: Query<i32> = Query::new("person_id", || 0);
+pub const ERROR_QUERY: Query<String> = Query::new("error", String::new);
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Scope {
-  Site,
-  Community(String),
-  User(String),
-  Post(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Page {
-  Home(ListingQuery),
-  Community(String, ListingQuery),
-  User(String, UserQuery),
-  Post(String, PostQuery),
-  Search(Scope, SearchQuery),
+  Home,
+  Community,
+  User,
+  Post,
+  Search,
+  CommunitySearch,
+  UserSearch,
+  PostSearch,
   Login,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Endpoint {
   pub page: Page,
-  pub error: Option<String>,
+  params: BTreeMap<String, String>,
+  query: BTreeMap<String, String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct ListingQuery {
-  pub list: Option<ListingType>,
-  pub sort: Option<SortType>,
-  pub page: Option<Vec<(usize, String)>>,
-  pub bans: Option<Vec<BanType>>,
+#[derive(Clone, Copy, PartialEq)]
+enum Cached {
+  None,
+  Posts,
+  Search,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SearchQuery {
-  pub term: Option<String>,
-  pub kind: Option<SearchType>,
-  pub sort: Option<SortType>,
-  pub list: Option<ListingType>,
-  pub page: Option<Vec<usize>>,
-  pub person_id: Option<i32>,
+#[derive(Clone, Copy, PartialEq)]
+enum Scroll {
+  Top,
+  Keep,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct UserQuery {
-  pub page: Option<Vec<usize>>,
-  pub person_id: Option<i32>,
+#[derive(Clone, Copy)]
+pub struct Nav {
+  scroll: Scroll,
+  evict: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct PostQuery {
-  pub sort: Option<CommentSortType>,
+impl Nav {
+  pub const LINK: Nav = Nav { scroll: Scroll::Top, evict: false };
+  pub const FRESH: Nav = Nav { scroll: Scroll::Top, evict: true };
+  pub const MORE: Nav = Nav { scroll: Scroll::Keep, evict: false };
 }
 
 fn decode_query_value<T: DeserializeOwned>(value: Option<String>) -> Option<T> {
@@ -155,377 +155,312 @@ fn decode_query_tuples<T: DeserializeOwned, U: DeserializeOwned>(value: Option<S
     .collect()
 }
 
-fn append_json_param<T: Serialize>(params: &mut Vec<(String, String)>, key: &str, value: &T) {
-  params.push((key.to_owned(), serde_json::to_string(value).expect("internal query values are serializable")));
+pub trait QueryValue: Sized + 'static {
+  fn encode(&self) -> String;
+  fn decode(raw: &str) -> Option<Self>;
 }
 
-fn append_vec_param<T: Serialize>(params: &mut Vec<(String, String)>, key: &str, value: &[T]) {
-  params.push((key.to_owned(), encode_query_vec(value)));
-}
+pub trait Plain: Serialize + DeserializeOwned + 'static {}
 
-fn append_tuple_param<T: Serialize, U: Serialize>(params: &mut Vec<(String, String)>, key: &str, value: &[(T, U)]) {
-  params.push((key.to_owned(), encode_query_tuples(value)));
-}
+impl Plain for ListingType {}
+impl Plain for SortType {}
+impl Plain for SearchType {}
+impl Plain for CommentSortType {}
+impl Plain for BanType {}
+impl Plain for usize {}
 
-fn endpoint_listing_query<Q: Fn(&str) -> Option<String>>(query: &Q) -> ListingQuery {
-  ListingQuery {
-    list: decode_query_value(query(LIST_QUERY)),
-    sort: decode_query_value(query(SORT_QUERY)),
-    page: decode_query_tuples(query(PAGE_QUERY)),
-    bans: decode_query_vec(query(BANS_QUERY)),
+impl<T: Plain> QueryValue for T {
+  fn encode(&self) -> String {
+    serde_json::to_string(self).expect("internal query values are serializable")
   }
-}
 
-fn endpoint_search_query<Q: Fn(&str) -> Option<String>>(query: &Q) -> SearchQuery {
-  SearchQuery {
-    term: query(TERM_QUERY),
-    kind: decode_query_value(query(KIND_QUERY)),
-    sort: decode_query_value(query(SORT_QUERY)),
-    list: decode_query_value(query(LIST_QUERY)),
-    page: decode_query_vec(query(PAGE_QUERY)),
-    person_id: query(PERSON_ID_QUERY).and_then(|value| value.parse().ok()),
+  fn decode(raw: &str) -> Option<Self> {
+    decode_query_value(Some(raw.to_owned()))
   }
 }
 
-fn endpoint_user_query<Q: Fn(&str) -> Option<String>>(query: &Q) -> UserQuery {
-  UserQuery { page: decode_query_vec(query(PAGE_QUERY)), person_id: query(PERSON_ID_QUERY).and_then(|value| value.parse().ok()) }
+impl<T: Plain> QueryValue for Vec<T> {
+  fn encode(&self) -> String {
+    encode_query_vec(self)
+  }
+
+  fn decode(raw: &str) -> Option<Self> {
+    decode_query_vec(Some(raw.to_owned()))
+  }
 }
 
-fn endpoint_post_query<Q: Fn(&str) -> Option<String>>(query: &Q) -> PostQuery {
-  PostQuery { sort: decode_query_value(query(SORT_QUERY)) }
+impl QueryValue for Vec<(usize, String)> {
+  fn encode(&self) -> String {
+    encode_query_tuples(self)
+  }
+
+  fn decode(raw: &str) -> Option<Self> {
+    decode_query_tuples(Some(raw.to_owned()))
+  }
 }
 
-impl Endpoint {
-  fn new(page: Page) -> Self {
-    Self { page, error: None }
+impl QueryValue for String {
+  fn encode(&self) -> String {
+    self.clone()
   }
 
-  pub fn home() -> Self {
-    Self::new(Page::Home(ListingQuery::default()))
+  fn decode(raw: &str) -> Option<Self> {
+    Some(raw.to_owned())
+  }
+}
+
+impl QueryValue for i32 {
+  fn encode(&self) -> String {
+    self.to_string()
   }
 
-  pub fn community(name: impl Into<String>) -> Self {
-    Self::new(Page::Community(name.into(), ListingQuery::default()))
+  fn decode(raw: &str) -> Option<Self> {
+    raw.parse().ok()
+  }
+}
+
+pub struct Query<T: 'static> {
+  pub key: &'static str,
+  pub default: fn() -> T,
+}
+
+impl<T: 'static> Query<T> {
+  pub const fn new(key: &'static str, default: fn() -> T) -> Self {
+    Self { key, default }
+  }
+}
+
+impl<T: 'static> Clone for Query<T> {
+  fn clone(&self) -> Self {
+    *self
+  }
+}
+
+impl<T: 'static> Copy for Query<T> {}
+
+#[derive(Clone)]
+struct Slot {
+  key: &'static str,
+  kind: fn() -> TypeId,
+  normalize: fn(&str) -> Option<String>,
+}
+
+impl Slot {
+  fn of<T: QueryValue>(query: Query<T>) -> Self {
+    Self { key: query.key, kind: TypeId::of::<T>, normalize: |raw| T::decode(raw).map(|value| value.encode()) }
+  }
+}
+
+struct PageDecl {
+  page: Page,
+  pattern: Arc<dyn PossibleRouteMatch + Send + Sync>,
+  segments: Vec<PathSegment>,
+  queries: Vec<Slot>,
+  search: Page,
+  carry: &'static [&'static str],
+  disabled: &'static [SearchType],
+  cache: Cached,
+}
+
+impl PageDecl {
+  fn new(page: Page, pattern: impl PossibleRouteMatch + Send + Sync + 'static, queries: &[Slot]) -> Self {
+    let mut segments = Vec::new();
+    pattern.generate_path(&mut segments);
+    Self {
+      page,
+      pattern: Arc::new(pattern),
+      segments,
+      queries: queries.to_vec(),
+      search: Page::Search,
+      carry: &[],
+      disabled: &[],
+      cache: Cached::None,
+    }
   }
 
-  pub fn user(name: impl Into<String>) -> Self {
-    Self::new(Page::User(name.into(), UserQuery::default()))
+  fn search(mut self, page: Page, carry: &'static [&'static str]) -> Self {
+    self.search = page;
+    self.carry = carry;
+    self
   }
 
-  pub fn post(id: impl ToString) -> Self {
-    Self::new(Page::Post(id.to_string(), PostQuery::default()))
+  fn disabled(mut self, kinds: &'static [SearchType]) -> Self {
+    self.disabled = kinds;
+    self
   }
 
-  pub fn search(scope: Scope) -> Self {
-    Self::new(Page::Search(scope, SearchQuery::default()))
-  }
-
-  pub fn login() -> Self {
-    Self::new(Page::Login)
-  }
-
-  pub fn with_error(mut self, error: impl Into<String>) -> Self {
-    self.error = Some(error.into());
+  fn cached(mut self, cache: Cached) -> Self {
+    self.cache = cache;
     self
   }
 }
 
+const SCOPED: &[SearchType] = &[SearchType::Communities, SearchType::Users];
+const BARE: &[SearchType] = &[SearchType::Communities, SearchType::Users, SearchType::Posts, SearchType::Comments];
+
+fn searching<A, B>(scope: (A, B)) -> (A, B, StaticSegment<&'static str>) {
+  (scope.0, scope.1, StaticSegment(SEARCH_SEGMENT))
+}
+
+static SITE: LazyLock<Vec<PageDecl>> = LazyLock::new(|| {
+  let error = Slot::of(ERROR_QUERY);
+  let listing = [Slot::of(LIST_QUERY), Slot::of(SORT_QUERY), Slot::of(CURSOR_QUERY), Slot::of(BANS_QUERY), error.clone()];
+  let search = [
+    Slot::of(TERM_QUERY),
+    Slot::of(KIND_QUERY),
+    Slot::of(SORT_QUERY),
+    Slot::of(LIST_QUERY),
+    Slot::of(PAGE_QUERY),
+    Slot::of(PERSON_ID_QUERY),
+    error.clone(),
+  ];
+  let user = [Slot::of(PAGE_QUERY), Slot::of(PERSON_ID_QUERY), error.clone()];
+  let post = [Slot::of(COMMENT_SORT_QUERY), error.clone()];
+  let community = || (StaticSegment(COMMUNITY_SEGMENT), ParamSegment(COMMUNITY_PARAM));
+  let person = || (StaticSegment(USER_SEGMENT), ParamSegment(USER_PARAM));
+  let thread = || (StaticSegment(POST_SEGMENT), ParamSegment(POST_PARAM));
+  vec![
+    PageDecl::new(Page::Home, StaticSegment(ROOT_SEGMENT), &listing).cached(Cached::Posts),
+    PageDecl::new(Page::Community, community(), &listing)
+      .search(Page::CommunitySearch, &[SORT_QUERY.key, LIST_QUERY.key, ERROR_QUERY.key])
+      .disabled(SCOPED)
+      .cached(Cached::Posts),
+    PageDecl::new(Page::User, person(), &user).search(Page::UserSearch, &[ERROR_QUERY.key]).disabled(SCOPED),
+    PageDecl::new(Page::Post, thread(), &post).search(Page::PostSearch, &[ERROR_QUERY.key]).disabled(BARE),
+    PageDecl::new(Page::Search, StaticSegment(SEARCH_SEGMENT), &search).search(Page::Search, &[]).cached(Cached::Search),
+    PageDecl::new(Page::CommunitySearch, searching(community()), &search).search(Page::CommunitySearch, &[]).disabled(SCOPED).cached(Cached::Search),
+    PageDecl::new(Page::UserSearch, searching(person()), &search).search(Page::UserSearch, &[]).disabled(SCOPED).cached(Cached::Search),
+    PageDecl::new(Page::PostSearch, searching(thread()), &search).search(Page::PostSearch, &[]).disabled(BARE).cached(Cached::Search),
+    PageDecl::new(Page::Login, StaticSegment(LOGIN_SEGMENT), &[error]).disabled(BARE),
+  ]
+});
+
+impl Page {
+  fn decl(self) -> &'static PageDecl {
+    SITE.iter().find(|decl| decl.page == self).expect("every page is declared in the site map")
+  }
+
+  pub fn pattern(self) -> Arc<dyn PossibleRouteMatch + Send + Sync> {
+    self.decl().pattern.clone()
+  }
+
+  pub fn routed<V: IntoView + 'static>(self, view: fn() -> V) -> impl Fn() -> V + Clone + Send + 'static {
+    move || {
+      provide_endpoint(self);
+      view()
+    }
+  }
+}
+
 impl Endpoint {
-  pub fn scope(&self) -> Scope {
-    match &self.page {
-      Page::Home(_) | Page::Login => Scope::Site,
-      Page::Community(name, _) => Scope::Community(name.clone()),
-      Page::User(name, _) => Scope::User(name.clone()),
-      Page::Post(id, _) => Scope::Post(id.clone()),
-      Page::Search(scope, _) => scope.clone(),
-    }
+  pub fn new(page: Page) -> Self {
+    Self { page, params: BTreeMap::new(), query: BTreeMap::new() }
   }
 
-  pub fn community_name(&self) -> Option<&str> {
-    match &self.page {
-      Page::Community(name, _) | Page::Search(Scope::Community(name), _) => Some(name),
-      _ => None,
-    }
+  fn decl(&self) -> &'static PageDecl {
+    self.page.decl()
   }
 
-  pub fn user_name(&self) -> Option<&str> {
-    match &self.page {
-      Page::User(name, _) | Page::Search(Scope::User(name), _) => Some(name),
-      _ => None,
+  fn read<P, Q>(page: Page, params: P, query: Q) -> Self
+  where
+    P: Fn(&str) -> String,
+    Q: Fn(&str) -> Option<String>,
+  {
+    let mut endpoint = Self::new(page);
+    for segment in &page.decl().segments {
+      if let PathSegment::Param(name) = segment {
+        endpoint.params.insert(name.to_string(), params(name));
+      }
     }
+    for slot in &page.decl().queries {
+      if let Some(value) = query(slot.key).and_then(|raw| (slot.normalize)(&raw)) {
+        endpoint.query.insert(slot.key.to_owned(), value);
+      }
+    }
+    endpoint
   }
 
-  pub fn post_id(&self) -> Option<&str> {
-    match &self.page {
-      Page::Post(id, _) | Page::Search(Scope::Post(id), _) => Some(id),
-      _ => None,
-    }
+  pub fn param(&self, key: &str) -> Option<&str> {
+    self.params.get(key).map(String::as_str)
   }
 
-  fn listing(&self) -> Option<&ListingQuery> {
-    match &self.page {
-      Page::Home(query) | Page::Community(_, query) => Some(query),
-      _ => None,
-    }
+  pub fn with_param(mut self, key: &str, value: impl ToString) -> Self {
+    self.params.insert(key.to_owned(), value.to_string());
+    self
   }
 
-  fn searching(&self) -> Option<&SearchQuery> {
-    match &self.page {
-      Page::Search(_, query) => Some(query),
-      _ => None,
+  fn declares<T: 'static>(&self, query: Query<T>) -> bool {
+    self.decl().queries.iter().any(|slot| slot.key == query.key && (slot.kind)() == TypeId::of::<T>())
+  }
+
+  pub fn find<T: QueryValue>(&self, query: Query<T>) -> Option<T> {
+    if self.declares(query) { self.query.get(query.key).and_then(|raw| T::decode(raw)) } else { None }
+  }
+
+  pub fn get<T: QueryValue>(&self, query: Query<T>) -> T {
+    self.find(query).unwrap_or_else(query.default)
+  }
+
+  pub fn with<T: QueryValue>(mut self, query: Query<T>, value: Option<T>) -> Self {
+    if self.declares(query) {
+      match value {
+        Some(value) => self.query.insert(query.key.to_owned(), value.encode()),
+        None => self.query.remove(query.key),
+      };
     }
+    self
+  }
+
+  pub fn without<T: 'static>(mut self, query: Query<T>) -> Self {
+    if self.decl().queries.iter().any(|slot| slot.key == query.key) {
+      self.query.remove(query.key);
+    }
+    self
   }
 
   pub fn is_search(&self) -> bool {
-    self.searching().is_some()
+    self.decl().search == self.page
   }
 
-  pub fn sort_param(&self) -> Option<SortType> {
-    self.listing().and_then(|query| query.sort).or_else(|| self.searching().and_then(|query| query.sort))
-  }
-
-  pub fn sort(&self) -> SortType {
-    self.sort_param().unwrap_or(SortType::Active)
-  }
-
-  pub fn list_param(&self) -> Option<ListingType> {
-    self.listing().and_then(|query| query.list).or_else(|| self.searching().and_then(|query| query.list))
-  }
-
-  pub fn list(&self) -> ListingType {
-    self.list_param().unwrap_or(ListingType::All)
-  }
-
-  pub fn bans(&self) -> Vec<BanType> {
-    self.listing().and_then(|query| query.bans.clone()).unwrap_or_default()
-  }
-
-  pub fn search_kind(&self) -> SearchType {
-    self.searching().and_then(|query| query.kind).unwrap_or(SearchType::Posts)
-  }
-
-  pub fn search_term(&self) -> String {
-    self.searching().and_then(|query| query.term.clone()).unwrap_or_default()
-  }
-
-  pub fn person_id(&self) -> Option<i32> {
-    match &self.page {
-      Page::Search(_, query) => query.person_id,
-      Page::User(_, query) => query.person_id,
-      _ => None,
-    }
-  }
-
-  pub fn post_sort(&self) -> CommentSortType {
-    match &self.page {
-      Page::Post(_, query) => query.sort.unwrap_or(CommentSortType::Top),
-      _ => CommentSortType::Top,
-    }
-  }
-
-  pub fn cursor_pages(&self) -> Vec<(usize, String)> {
-    self.listing().and_then(|query| query.page.clone()).unwrap_or_default()
-  }
-
-  pub fn numbered_pages(&self) -> Vec<usize> {
-    let pages = match &self.page {
-      Page::Search(_, query) => query.page.clone(),
-      Page::User(_, query) => query.page.clone(),
-      _ => None,
-    };
-    pages.unwrap_or(vec![1usize])
-  }
-
-  pub fn error(&self) -> Option<&str> {
-    self.error.as_deref()
-  }
-
-  pub fn allows_search_kind(&self, kind: SearchType) -> bool {
-    let site_wide = match &self.page {
-      Page::Home(_) | Page::Search(Scope::Site, _) => true,
-      _ => false,
-    };
-    match kind {
-      SearchType::Users | SearchType::Communities => site_wide,
-      SearchType::Posts | SearchType::Comments => site_wide || self.community_name().is_some() || self.user_name().is_some(),
-      _ => true,
-    }
-  }
-}
-
-impl Endpoint {
-  pub fn with_sort(mut self, sort: Option<SortType>) -> Self {
-    match &mut self.page {
-      Page::Home(query) | Page::Community(_, query) => query.sort = sort,
-      Page::Search(_, query) => query.sort = sort,
-      _ => {}
-    }
-    self
-  }
-
-  pub fn with_list(mut self, list: Option<ListingType>) -> Self {
-    match &mut self.page {
-      Page::Home(query) | Page::Community(_, query) => query.list = list,
-      Page::Search(_, query) => query.list = list,
-      _ => {}
-    }
-    self
-  }
-
-  pub fn with_bans(mut self, bans: Option<Vec<BanType>>) -> Self {
-    if let Page::Home(query) | Page::Community(_, query) = &mut self.page {
-      query.bans = bans;
-    }
-    self
-  }
-
-  pub fn with_search_kind(mut self, kind: Option<SearchType>) -> Self {
-    if let Page::Search(_, query) = &mut self.page {
-      query.kind = kind;
-    }
-    self
-  }
-
-  pub fn with_search_term(mut self, term: Option<String>) -> Self {
-    if let Page::Search(_, query) = &mut self.page {
-      query.term = term;
-    }
-    self
-  }
-
-  pub fn with_person(mut self, person_id: i32) -> Self {
-    match &mut self.page {
-      Page::Search(_, query) => query.person_id = Some(person_id),
-      Page::User(_, query) => query.person_id = Some(person_id),
-      _ => {}
-    }
-    self
-  }
-
-  pub fn with_post_sort(mut self, sort: Option<CommentSortType>) -> Self {
-    if let Page::Post(_, query) = &mut self.page {
-      query.sort = sort;
-    }
-    self
-  }
-
-  pub fn with_pages(mut self, pages: Vec<usize>) -> Self {
-    match &mut self.page {
-      Page::Search(_, query) => query.page = Some(pages),
-      Page::User(_, query) => query.page = Some(pages),
-      _ => {}
-    }
-    self
-  }
-
-  pub fn with_cursor_pages(mut self, pages: Vec<(usize, String)>) -> Self {
-    if let Page::Home(query) | Page::Community(_, query) = &mut self.page {
-      query.page = Some(pages);
-    }
-    self
-  }
-
-  pub fn first_page(mut self) -> Self {
-    match &mut self.page {
-      Page::Home(query) | Page::Community(_, query) => query.page = None,
-      Page::Search(_, query) => query.page = None,
-      Page::User(_, query) => query.page = None,
-      _ => {}
-    }
-    self
+  pub fn searches(&self, kind: SearchType) -> bool {
+    !self.decl().disabled.contains(&kind)
   }
 
   pub fn search_endpoint(&self) -> Self {
-    let (scope, query) = match &self.page {
-      Page::Search(scope, query) => (scope.clone(), query.clone()),
-      Page::Community(name, query) => (Scope::Community(name.clone()), SearchQuery { sort: query.sort, list: query.list, ..SearchQuery::default() }),
-      Page::User(name, _) => (Scope::User(name.clone()), SearchQuery::default()),
-      Page::Post(id, _) => (Scope::Post(id.clone()), SearchQuery::default()),
-      Page::Home(_) | Page::Login => return Self::search(Scope::Site),
-    };
-    Self { page: Page::Search(scope, query), error: self.error.clone() }
-  }
-}
-
-impl Scope {
-  fn path_prefix(&self) -> String {
-    match self {
-      Scope::Site => String::new(),
-      Scope::Community(name) => format!("/{COMMUNITY_SEGMENT}/{name}"),
-      Scope::User(name) => format!("/{USER_SEGMENT}/{name}"),
-      Scope::Post(id) => format!("/{POST_SEGMENT}/{id}"),
+    let decl = self.decl();
+    if self.is_search() {
+      return self.clone();
     }
+    let mut endpoint = Self::new(decl.search);
+    endpoint.params = self.params.clone();
+    for key in decl.carry {
+      if let Some(value) = self.query.get(*key) {
+        endpoint.query.insert((*key).to_owned(), value.clone());
+      }
+    }
+    endpoint
   }
-}
 
-impl Endpoint {
   pub fn path(&self) -> String {
-    match &self.page {
-      Page::Home(_) => "/".to_owned(),
-      Page::Community(name, _) => Scope::Community(name.clone()).path_prefix(),
-      Page::User(name, _) => Scope::User(name.clone()).path_prefix(),
-      Page::Post(id, _) => Scope::Post(id.clone()).path_prefix(),
-      Page::Search(scope, _) => format!("{}/{SEARCH_SEGMENT}", scope.path_prefix()),
-      Page::Login => format!("/{LOGIN_SEGMENT}"),
+    let mut path = String::new();
+    for segment in &self.decl().segments {
+      match segment {
+        PathSegment::Static(name) if !name.is_empty() => {
+          path.push('/');
+          path.push_str(name);
+        }
+        PathSegment::Param(name) => {
+          path.push('/');
+          path.push_str(self.param(name).unwrap_or_default());
+        }
+        _ => {}
+      }
     }
+    if path.is_empty() { "/".to_owned() } else { path }
   }
 
   pub fn query_params(&self) -> Vec<(String, String)> {
-    let mut params = Vec::new();
-    match &self.page {
-      Page::Home(query) | Page::Community(_, query) => {
-        if let Some(value) = &query.list {
-          append_json_param(&mut params, LIST_QUERY, value);
-        }
-        if let Some(value) = &query.sort {
-          append_json_param(&mut params, SORT_QUERY, value);
-        }
-        if let Some(value) = &query.page {
-          append_tuple_param(&mut params, PAGE_QUERY, value);
-        }
-        if let Some(value) = &query.bans {
-          append_vec_param(&mut params, BANS_QUERY, value);
-        }
-      }
-      Page::Search(_, query) => {
-        if let Some(value) = &query.term {
-          params.push((TERM_QUERY.into(), value.clone()));
-        }
-        if let Some(value) = &query.kind {
-          append_json_param(&mut params, KIND_QUERY, value);
-        }
-        if let Some(value) = &query.sort {
-          append_json_param(&mut params, SORT_QUERY, value);
-        }
-        if let Some(value) = &query.list {
-          append_json_param(&mut params, LIST_QUERY, value);
-        }
-        if let Some(value) = &query.page {
-          append_vec_param(&mut params, PAGE_QUERY, value);
-        }
-        if let Some(value) = query.person_id {
-          params.push((PERSON_ID_QUERY.into(), value.to_string()));
-        }
-      }
-      Page::User(_, query) => {
-        if let Some(value) = &query.page {
-          append_vec_param(&mut params, PAGE_QUERY, value);
-        }
-        if let Some(value) = query.person_id {
-          params.push((PERSON_ID_QUERY.into(), value.to_string()));
-        }
-      }
-      Page::Post(_, query) => {
-        if let Some(value) = &query.sort {
-          append_json_param(&mut params, SORT_QUERY, value);
-        }
-      }
-      Page::Login => {}
-    }
-    if let Some(value) = &self.error {
-      params.push((ERROR_QUERY.into(), value.clone()));
-    }
-    params
+    self.decl().queries.iter().filter_map(|slot| self.query.get(slot.key).map(|value| (slot.key.to_owned(), value.clone()))).collect()
   }
 
   pub fn url(&self) -> String {
@@ -543,161 +478,16 @@ impl Endpoint {
   }
 }
 
-pub trait SiteRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static;
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>;
-}
-
-pub struct HomeRoute;
-pub struct CommunityRoute;
-pub struct UserRoute;
-pub struct PostRoute;
-pub struct SearchRoute;
-pub struct CommunitySearchRoute;
-pub struct UserSearchRoute;
-pub struct PostSearchRoute;
-pub struct LoginRoute;
-
-impl SiteRoute for HomeRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    StaticSegment(ROOT_SEGMENT)
-  }
-
-  fn endpoint<P, Q>(_: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Home(endpoint_listing_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for CommunityRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    (StaticSegment(COMMUNITY_SEGMENT), ParamSegment(NAME_PARAM))
-  }
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Community(params(NAME_PARAM), endpoint_listing_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for UserRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    (StaticSegment(USER_SEGMENT), ParamSegment(NAME_PARAM))
-  }
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::User(params(NAME_PARAM), endpoint_user_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for PostRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    (StaticSegment(POST_SEGMENT), ParamSegment(ID_PARAM))
-  }
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Post(params(ID_PARAM), endpoint_post_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for SearchRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    StaticSegment(SEARCH_SEGMENT)
-  }
-
-  fn endpoint<P, Q>(_: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Search(Scope::Site, endpoint_search_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for CommunitySearchRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    (StaticSegment(COMMUNITY_SEGMENT), ParamSegment(NAME_PARAM), StaticSegment(SEARCH_SEGMENT))
-  }
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Search(Scope::Community(params(NAME_PARAM)), endpoint_search_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for UserSearchRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    (StaticSegment(USER_SEGMENT), ParamSegment(NAME_PARAM), StaticSegment(SEARCH_SEGMENT))
-  }
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Search(Scope::User(params(NAME_PARAM)), endpoint_search_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for PostSearchRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    (StaticSegment(POST_SEGMENT), ParamSegment(ID_PARAM), StaticSegment(SEARCH_SEGMENT))
-  }
-
-  fn endpoint<P, Q>(params: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Search(Scope::Post(params(ID_PARAM)), endpoint_search_query(&query)), error: query(ERROR_QUERY) }
-  }
-}
-
-impl SiteRoute for LoginRoute {
-  fn pattern() -> impl leptos_router::PossibleRouteMatch + Clone + Send + 'static {
-    StaticSegment(LOGIN_SEGMENT)
-  }
-
-  fn endpoint<P, Q>(_: P, query: Q) -> Endpoint
-  where
-    P: Fn(&str) -> String,
-    Q: Fn(&str) -> Option<String>,
-  {
-    Endpoint { page: Page::Login, error: query(ERROR_QUERY) }
-  }
-}
-
 #[derive(Clone)]
 struct EndpointContext(Memo<Endpoint>);
 
-pub fn provide_endpoint<R: SiteRoute>() -> Memo<Endpoint> {
+fn provide_endpoint(page: Page) -> Memo<Endpoint> {
   let params = use_params_map();
   let search = use_location().search;
   let endpoint = Memo::new(move |_| {
     let params = params.get();
     let query: Vec<(String, String)> = serde_urlencoded::from_str(&search.get()).unwrap_or_default();
-    R::endpoint(|key| params.get(key).unwrap_or_default(), |key| query.iter().find(|(name, _)| name == key).map(|(_, value)| value.clone()))
+    Endpoint::read(page, |key| params.get(key).unwrap_or_default(), |key| query.iter().find(|(name, _)| name == key).map(|(_, value)| value.clone()))
   });
   provide_context(EndpointContext(endpoint));
   endpoint
@@ -707,15 +497,11 @@ pub fn use_endpoint() -> Memo<Endpoint> {
   expect_context::<EndpointContext>().0
 }
 
-pub fn routed<R: SiteRoute + 'static, V: IntoView + 'static>(view: fn() -> V) -> impl Fn() -> V + Clone + Send + 'static {
-  move || {
-    provide_endpoint::<R>();
-    view()
-  }
-}
-
 pub trait EndpointMemo {
   fn select<T: Send + Sync + PartialEq + 'static>(&self, read: impl Fn(&Endpoint) -> T + Send + Sync + 'static) -> Memo<T>;
+  fn query<T: QueryValue + Send + Sync + PartialEq>(&self, query: Query<T>) -> Memo<T>;
+  fn found<T: QueryValue + Send + Sync + PartialEq>(&self, query: Query<T>) -> Memo<Option<T>>;
+  fn param(&self, key: &'static str) -> Memo<Option<String>>;
 }
 
 impl EndpointMemo for Memo<Endpoint> {
@@ -723,57 +509,67 @@ impl EndpointMemo for Memo<Endpoint> {
     let endpoint = *self;
     Memo::new(move |_| endpoint.with(|endpoint| read(endpoint)))
   }
+
+  fn query<T: QueryValue + Send + Sync + PartialEq>(&self, query: Query<T>) -> Memo<T> {
+    self.select(move |endpoint| endpoint.get(query))
+  }
+
+  fn found<T: QueryValue + Send + Sync + PartialEq>(&self, query: Query<T>) -> Memo<Option<T>> {
+    self.select(move |endpoint| endpoint.find(query))
+  }
+
+  fn param(&self, key: &'static str) -> Memo<Option<String>> {
+    self.select(move |endpoint| endpoint.param(key).map(str::to_owned))
+  }
 }
 
 #[derive(Clone, Copy)]
 pub struct Navigator {
   auth: Signal<Option<String>>,
   instance: Signal<Option<String>>,
+  row: Option<Signal<Option<NodeRef<Div>>>>,
 }
 
 pub fn use_navigator() -> Navigator {
   let ReadAuthCookie(auth) = expect_context::<ReadAuthCookie>();
   let ReadInstanceCookie(instance) = expect_context::<ReadInstanceCookie>();
-  Navigator { auth, instance }
+  Navigator { auth, instance, row: None }
 }
 
 impl Navigator {
-  pub fn go(&self, to: Endpoint) -> String {
-    self.go_with(to, None, NavigateOptions::default(), true)
+  pub fn scrolling(mut self, row: Signal<Option<NodeRef<Div>>>) -> Self {
+    self.row = Some(row);
+    self
   }
 
-  pub fn go_in(&self, to: Endpoint, scroll_element: Option<NodeRef<Div>>) -> String {
-    self.go_with(to, scroll_element, NavigateOptions::default(), true)
-  }
-
-  pub fn paginate(&self, to: Endpoint) -> String {
-    self.go_with(to, None, NavigateOptions { resolve: true, replace: true, scroll: false, state: State::default() }, false)
-  }
-
-  pub fn go_with(&self, to: Endpoint, scroll_element: Option<NodeRef<Div>>, options: NavigateOptions, reset_destination_scroll: bool) -> String {
+  pub fn go(&self, to: Endpoint, nav: Nav) -> String {
     let url = to.url();
 
     #[cfg(not(feature = "ssr"))]
     {
       // if expect_context::<RwSignal<OnlineSetter>>().get_untracked().0 {
       #[cfg(feature = "hydrate")]
-      self.evict_first_pages(&to);
+      if nav.evict {
+        self.evict(&to);
+      }
       // }
 
+      let reset = nav.scroll == Scroll::Top;
       let destination_path = to.path();
       let destination_query = to.query_string();
       // log!("         ABOUT TO USE LOCATION: {destination_path}");
-      let current_path = use_location().pathname.get_untracked();
-      if current_path == destination_path {
-        if let Some(element) = scroll_element.and_then(|node_ref| node_ref.get()) {
+      if reset && use_location().pathname.get_untracked() == destination_path {
+        if let Some(element) = self.row.and_then(|row| row.get_untracked()).and_then(|node_ref| node_ref.get()) {
           element.set_scroll_left(0);
         }
       }
 
+      let options =
+        if reset { NavigateOptions::default() } else { NavigateOptions { resolve: true, replace: true, scroll: false, state: State::default() } };
       let navigate = use_navigate();
       let destination_url = url.clone();
       spawn_local_scoped(async move {
-        if reset_destination_scroll && let Err(err) = IndexedDb::save_scroll_position(destination_path, destination_query, 0).await {
+        if reset && let Err(err) = IndexedDb::save_scroll_position(destination_path, destination_query, 0).await {
           // error!("failed to reset destination scroll position: {err}");
         }
         navigate(&destination_url, options);
@@ -784,52 +580,52 @@ impl Navigator {
   }
 
   #[cfg(feature = "hydrate")]
-  fn evict_first_pages(&self, to: &Endpoint) {
+  fn evict(&self, to: &Endpoint) {
     let auth = self.auth.get_untracked();
     let instance = self.instance.get_untracked();
-    if let Page::Home(_) | Page::Community(_, _) = &to.page {
-      let bans = to.bans();
-      let form = GetPosts {
-        type_: Some(to.list()),
-        sort: Some(to.sort()),
-        community_name: to.community_name().map(str::to_owned),
-        community_id: None,
-        page: None,
-        limit: Some(50),
-        saved_only: None,
-        disliked_only: None,
-        liked_only: None,
-        page_cursor: None,
-        show_hidden: Some(true),
-        show_nsfw: Some(bans.contains(&BanType::Nsfw)),
-        show_read: Some(true),
-      };
-      let key = GetCacheKey::<GetPosts> { form, auth: auth.clone(), instance: instance.clone(), ban: bans.contains(&BanType::Ban) };
-      expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>().update(|cache| {
-        cache.remove(&(0, key));
-      });
-    }
-    if let Page::Search(scope, _) = &to.page {
-      let person_id = to.person_id();
-      let form = Search {
-        q: to.search_term(),
-        type_: Some(to.search_kind()),
-        sort: Some(to.sort()),
-        community_name: match scope {
-          Scope::Community(name) if person_id.is_none() => Some(name.clone()),
-          _ => None,
-        },
-        community_id: None,
-        page: Some(1i64),
-        limit: Some(50),
-        creator_id: person_id.map(PersonId),
-        listing_type: to.list_param(),
-        post_title_only: None,
-      };
-      let key = GetCacheKey::<Search> { form, auth, instance, ban: false };
-      expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<Search>), (i64, LemmyAppResult<SearchResponse>)>>>().update(|cache| {
-        cache.remove(&(1, key));
-      });
+    match to.decl().cache {
+      Cached::Posts => {
+        let bans = to.get(BANS_QUERY);
+        let form = GetPosts {
+          type_: Some(to.get(LIST_QUERY)),
+          sort: Some(to.get(SORT_QUERY)),
+          community_name: to.param(COMMUNITY_PARAM).map(str::to_owned),
+          community_id: None,
+          page: None,
+          limit: Some(50),
+          saved_only: None,
+          disliked_only: None,
+          liked_only: None,
+          page_cursor: None,
+          show_hidden: Some(true),
+          show_nsfw: Some(bans.contains(&BanType::Nsfw)),
+          show_read: Some(true),
+        };
+        let key = GetCacheKey::<GetPosts> { form, auth, instance, ban: bans.contains(&BanType::Ban) };
+        expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<GetPosts>), (i64, LemmyAppResult<GetPostsResponse>)>>>().update(|cache| {
+          cache.remove(&(0, key));
+        });
+      }
+      Cached::Search => {
+        let person_id = to.find(PERSON_ID_QUERY);
+        let form = Search {
+          q: to.get(TERM_QUERY),
+          type_: Some(to.get(KIND_QUERY)),
+          sort: Some(to.get(SORT_QUERY)),
+          community_name: if person_id.is_some() { None } else { to.param(COMMUNITY_PARAM).map(str::to_owned) },
+          community_id: None,
+          page: Some(1i64),
+          limit: Some(50),
+          creator_id: person_id.map(PersonId),
+          listing_type: to.find(LIST_QUERY),
+          post_title_only: None,
+        };
+        let key = GetCacheKey::<Search> { form, auth, instance, ban: false };
+        expect_context::<RwSignal<BTreeMap<(usize, GetCacheKey<Search>), (i64, LemmyAppResult<SearchResponse>)>>>().update(|cache| {
+          cache.remove(&(1, key));
+        });
+      }
+      Cached::None => {}
     }
   }
 }

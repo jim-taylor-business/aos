@@ -10,8 +10,8 @@ pub fn Post() -> impl IntoView {
   let i18n = use_i18n();
   let ssr_site = expect_context::<Resource<(Result<GetSiteResponse, LemmyAppError>, bool)>>();
   let endpoint = use_endpoint();
-  let post_id = endpoint.select(|endpoint| endpoint.post_id().map(str::to_owned));
-  let ssr_sort = endpoint.select(Endpoint::post_sort);
+  let post_id = endpoint.param(POST_PARAM);
+  let ssr_sort = endpoint.query(COMMENT_SORT_QUERY);
   let nav = use_navigator();
 
   let post_id = Signal::derive(move || post_id.get().and_then(|id| id.parse::<i32>().ok()));
@@ -93,7 +93,10 @@ pub fn Post() -> impl IntoView {
 
   let _on_sort_click = move |s: CommentSortType| {
     move |_e: MouseEvent| {
-      nav.go_in(endpoint.get().with_post_sort((s != CommentSortType::Top).then_some(s)), Some(on_scroll_element));
+      nav.scrolling(Signal::derive(move || Some(on_scroll_element))).go(
+        endpoint.get().with(COMMENT_SORT_QUERY, (s != CommentSortType::Top).then_some(s)),
+        Nav::LINK,
+      );
     }
   };
 
@@ -260,7 +263,7 @@ pub fn Post() -> impl IntoView {
                           post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
                         )
                       };
-                      Endpoint::community(name).url()
+                      Endpoint::new(Page::Community).with_param(COMMUNITY_PARAM, name).url()
                     });
 
                     let a = post_response.get().post_view.creator.actor_id;
@@ -306,7 +309,7 @@ pub fn Post() -> impl IntoView {
                           {t!(i18n, post_by)}
                           <A
                             href={move || {
-                              Endpoint::user(creator_name.clone()).with_person(post_response.get().post_view.creator.id.0).url()
+                              Endpoint::new(Page::User).with_param(USER_PARAM, creator_name.clone()).with(PERSON_ID_QUERY, Some(post_response.get().post_view.creator.id.0)).url()
                             }}
                             attr:class="inline wrap-anywhere hover:text-secondary"
                           >
@@ -327,7 +330,7 @@ pub fn Post() -> impl IntoView {
                                   post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
                                 )
                               };
-                              nav.go(Endpoint::community(name));
+                              nav.go(Endpoint::new(Page::Community).with_param(COMMUNITY_PARAM, name), Nav::LINK);
                             }}
                           >
                             <span lang={move || languages.get().get(post_response.get().post_view.post.language_id.0.abs() as usize).map(|l| if l.id.0 == 0 { "".into() } else { l.code.clone() } )} class="overflow-y-auto" inner_html={community_title_encoded} />
@@ -342,7 +345,7 @@ pub fn Post() -> impl IntoView {
                           if let Some(d) = url.get() {
                             d.inner().to_string()
                           } else {
-                            Endpoint::post(post_response.get().post_view.post.id.0.to_string()).url()
+                            Endpoint::new(Page::Post).with_param(POST_PARAM, post_response.get().post_view.post.id.0.to_string()).url()
                           }
                         }}
                       >

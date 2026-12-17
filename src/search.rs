@@ -30,13 +30,13 @@ pub fn DefaultSearch() -> impl IntoView {
 pub fn Search() -> impl IntoView {
   let i18n = use_i18n();
   let endpoint = use_endpoint();
-  let ssr_name = endpoint.select(|endpoint| endpoint.community_name().map(str::to_owned));
-  let ssr_kind = endpoint.select(Endpoint::search_kind);
-  let ssr_list = endpoint.select(Endpoint::list_param);
-  let ssr_sort = endpoint.select(Endpoint::sort);
-  let ssr_page = endpoint.select(Endpoint::numbered_pages);
-  let ssr_term = endpoint.select(Endpoint::search_term);
-  let person_id = endpoint.select(Endpoint::person_id);
+  let ssr_name = endpoint.param(COMMUNITY_PARAM);
+  let ssr_kind = endpoint.query(KIND_QUERY);
+  let ssr_list = endpoint.found(LIST_QUERY);
+  let ssr_sort = endpoint.query(SORT_QUERY);
+  let ssr_page = endpoint.query(PAGE_QUERY);
+  let ssr_term = endpoint.query(TERM_QUERY);
+  let person_id = endpoint.found(PERSON_ID_QUERY);
   let nav = use_navigator();
   let next_page_cursor: RwSignal<(usize, usize)> = RwSignal::new((0, 1));
 
@@ -70,13 +70,13 @@ pub fn Search() -> impl IntoView {
             if st.iter().find(|s| **s == key).is_none() {
               st.push(key);
             }
-            let destination = endpoint.get().with_pages(st);
+            let destination = endpoint.get().with(PAGE_QUERY, Some(st));
             let params = destination.query_string();
             spawn_local_scoped(async move {
               if let Some(se) = on_scroll_element.get() {
                 let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
               }
-              nav.paginate(destination);
+              nav.go(destination, Nav::MORE);
             });
           }
         }
@@ -249,7 +249,7 @@ pub fn Search() -> impl IntoView {
                           if key > 1 && len > 0 {
                             let mut st = vec![];
                             st.push(key);
-                            let link_destination = endpoint.get().with_pages(st.clone());
+                            let link_destination = endpoint.get().with(PAGE_QUERY, Some(st.clone()));
                             #[cfg(not(feature = "ssr"))]
                             set_timeout_with_handle(
                               move || {
@@ -270,13 +270,13 @@ pub fn Search() -> impl IntoView {
                                     if st.iter().find(|s| **s == key).is_none() {
                                       st.push(key);
                                     }
-                                    let destination = endpoint.get().with_pages(st);
+                                    let destination = endpoint.get().with(PAGE_QUERY, Some(st));
                                     let params = destination.query_string();
                                     spawn_local_scoped(async move {
                                       if let Some(se) = on_scroll_element.get_untracked() {
                                         let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
                                       }
-                                      nav.paginate(destination);
+                                      nav.go(destination, Nav::MORE);
                                     });
                                   }
 

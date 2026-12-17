@@ -10,8 +10,8 @@ use leptos_use_scroll::{UseScrollOptions, UseScrollReturn, use_scroll_with_optio
 pub fn User() -> impl IntoView {
   let i18n = use_i18n();
   let endpoint = use_endpoint();
-  let ssr_name = endpoint.select(|endpoint| endpoint.user_name().unwrap_or_default().to_owned());
-  let ssr_page = endpoint.select(Endpoint::numbered_pages);
+  let ssr_name = endpoint.select(|endpoint| endpoint.param(USER_PARAM).unwrap_or_default().to_owned());
+  let ssr_page = endpoint.query(PAGE_QUERY);
   let nav = use_navigator();
 
   let next_page_cursor: RwSignal<(usize, usize)> = RwSignal::new((0, 0));
@@ -42,7 +42,7 @@ pub fn User() -> impl IntoView {
             if st.iter().find(|s| **s == key).is_none() {
               st.push(key);
             }
-            nav.paginate(endpoint.get().with_pages(st.clone()));
+            nav.go(endpoint.get().with(PAGE_QUERY, Some(st.clone())), Nav::MORE);
           }
         }
       },
@@ -383,13 +383,13 @@ pub fn User() -> impl IntoView {
                                   if st.iter().find(|s| **s == key).is_none() {
                                     st.push(key);
                                   }
-                                  let destination = endpoint.get().with_pages(st);
+                                  let destination = endpoint.get().with(PAGE_QUERY, Some(st));
                                   let params = destination.query_string();
                                   spawn_local_scoped(async move {
                                     if let Some(se) = on_scroll_element.get_untracked() {
                                       let _ = IndexedDb::save_scroll_position(destination.path(), params, se.scroll_left()).await;
                                     }
-                                    nav.paginate(destination);
+                                    nav.go(destination, Nav::MORE);
                                   });
                                 }
 
@@ -401,7 +401,7 @@ pub fn User() -> impl IntoView {
                             <Show when={move || { show_next.get() }} fallback={|| {}}>
                               <div class="flex py-4 px-8 justify-end{}">
                                 <A
-                                  href={endpoint.get().with_pages(st.clone()).url()}
+                                  href={endpoint.get().with(PAGE_QUERY, Some(st.clone())).url()}
                                   attr:class="btn btn-soft"
                                 >
                                   {t!(i18n, next)}

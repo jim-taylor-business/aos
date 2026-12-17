@@ -43,12 +43,12 @@ pub async fn login_fn(username_or_email: String, password: String, uri: String) 
       if let Ok(endpoint) = serde_json::from_str::<Endpoint>(&uri) {
         redirect(&endpoint.url());
       } else {
-        redirect(&Endpoint::home().url());
+        redirect(&Endpoint::new(Page::Home).url());
       }
       Ok(())
     }
     Err(e) => {
-      redirect(&Endpoint::login().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Login).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(())
     }
   }
@@ -57,7 +57,7 @@ pub async fn login_fn(username_or_email: String, password: String, uri: String) 
 #[component]
 pub fn LoginForm() -> impl IntoView {
   let i18n = use_i18n();
-  let ssr_error = use_endpoint().select(|endpoint| endpoint.error().map(str::to_owned));
+  let ssr_error = use_endpoint().found(ERROR_QUERY);
   let nav = use_navigator();
   let name = RwSignal::new(String::new());
   let password = RwSignal::new(String::new());
@@ -102,9 +102,9 @@ pub fn LoginForm() -> impl IntoView {
           set_auth_cookie.set(Some(jwt.clone().into_inner()));
           ssr_site.refetch();
           if let PassedUrl(Some(endpoint)) = passed.get() {
-            nav.go(endpoint);
+            nav.go(endpoint, Nav::LINK);
           } else {
-            nav.go(Endpoint::home());
+            nav.go(Endpoint::new(Page::Home), Nav::LINK);
           }
         }
         Ok(LoginResponse { jwt: None, .. }) => {
@@ -138,7 +138,7 @@ pub fn LoginForm() -> impl IntoView {
             serde_json::to_string(&if let PassedUrl(Some(endpoint)) = passed.get() {
               endpoint
             } else {
-              Endpoint::home()
+              Endpoint::new(Page::Home)
             })
             .expect("internal endpoints are serializable")
           }}

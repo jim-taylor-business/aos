@@ -6,7 +6,7 @@ use leptos_use_intersection_observer::{UseIntersectionObserverOptions, use_inter
 #[component]
 pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwSignal<(usize, Option<PaginationCursor>)>) -> impl IntoView {
   let i18n = use_i18n();
-  let ssr_sort = use_endpoint().select(Endpoint::post_sort);
+  let ssr_sort = use_endpoint().query(COMMENT_SORT_QUERY);
   let nav = use_navigator();
 
   let reply_show = RwSignal::new(None);
@@ -191,7 +191,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                   <div class="pt-2 px-4">
                     <A
                       href={move || {
-                        Endpoint::post(post_response.get().post_view.post.id.0.to_string()).url()
+                        Endpoint::new(Page::Post).with_param(POST_PARAM, post_response.get().post_view.post.id.0.to_string()).url()
                       }}
                       attr:class="block hover:text-accent"
                     >
@@ -205,7 +205,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                       if let Some(d) = url.get() {
                         d.inner().to_string()
                       } else {
-                        Endpoint::post(post_response.get().post_view.post.id.0.to_string()).url()
+                        Endpoint::new(Page::Post).with_param(POST_PARAM, post_response.get().post_view.post.id.0.to_string()).url()
                       }
                     }}
                   >
@@ -254,7 +254,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                       {t!(i18n, post_by)}
                       <A
                         href={move || {
-                          Endpoint::user(creator_name.clone()).with_person(post_response.get().post_view.creator.id.0).url()
+                          Endpoint::new(Page::User).with_param(USER_PARAM, creator_name.clone()).with(PERSON_ID_QUERY, Some(post_response.get().post_view.creator.id.0)).url()
                         }}
                         attr:class="inline wrap-anywhere hover:text-secondary"
                       >
@@ -263,8 +263,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                       {t!(i18n, post_in)}
                       <a
                         class="inline wrap-anywhere hover:text-secondary"
-                        href={Endpoint::community(
-                          if post_response.get().post_view.community.local {
+                        href={Endpoint::new(Page::Community).with_param(COMMUNITY_PARAM, if post_response.get().post_view.community.local {
                             post_response.get().post_view.community.name.clone()
                           } else {
                             format!(
@@ -272,8 +271,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                               post_response.get().post_view.community.name,
                               post_response.get().post_view.community.actor_id.inner().host().unwrap().to_string(),
                             )
-                          },
-                        )
+                          },)
                         .url()}
                         on:click={move |e: MouseEvent| {
                           e.prevent_default();
@@ -287,7 +285,7 @@ pub fn Hero(post_id: PostId, hide: bool, #[prop(optional)] next_page_cursor: RwS
                             )
                           };
                           next_page_cursor.set((0, None));
-                          nav.go(Endpoint::community(community_name));
+                          nav.go(Endpoint::new(Page::Community).with_param(COMMUNITY_PARAM, community_name), Nav::FRESH);
                         }}
                       >
                         <span class="overflow-y-auto" inner_html={community_title_encoded} />

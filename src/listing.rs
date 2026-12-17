@@ -35,7 +35,7 @@ pub fn UserListing(person_view: PersonView, post_number: usize, hide: bool) -> i
         <A
           attr:class="flex flex-col h-full"
           href={move || {
-            Endpoint::user(creator_name.get()).with_person(person_view.person.id.0).url()
+            Endpoint::new(Page::User).with_param(USER_PARAM, creator_name.get()).with(PERSON_ID_QUERY, Some(person_view.person.id.0)).url()
           }}
         >
           {move || {
@@ -68,7 +68,7 @@ pub fn UserListing(person_view: PersonView, post_number: usize, hide: bool) -> i
       <div>
         <A
           href={move || {
-            Endpoint::user(creator_name.get()).with_person(person_view.person.id.0).url()
+            Endpoint::new(Page::User).with_param(USER_PARAM, creator_name.get()).with(PERSON_ID_QUERY, Some(person_view.person.id.0)).url()
           }}
           attr:class="block hover:text-accent"
         >
@@ -152,7 +152,7 @@ pub fn CommunityListing(community: CommunityView, post_number: usize, hide: bool
       <div class="flex items-start pt-2">
         <A
           attr:class="flex flex-col h-full"
-          href={move || Endpoint::community(community_name.get()).url()}
+          href={move || Endpoint::new(Page::Community).with_param(COMMUNITY_PARAM, community_name.get()).url()}
         >
           {move || {
             if let Some(ref t) = community.community.icon {
@@ -183,7 +183,7 @@ pub fn CommunityListing(community: CommunityView, post_number: usize, hide: bool
       </div>
       <div>
         <A
-          href={move || Endpoint::community(community_name.get()).url()}
+          href={move || Endpoint::new(Page::Community).with_param(COMMUNITY_PARAM, community_name.get()).url()}
           attr:class="block hover:text-accent"
         >
           <span class="overflow-y-auto text-xl wrap-anywhere" inner_html={community_title_encoded.get()} />
@@ -256,7 +256,7 @@ pub async fn vote_post(post_id: i32, score: i16) -> Result<Option<PostResponse>,
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Home).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(None)
     }
   }
@@ -271,7 +271,7 @@ pub async fn post_save(post_id: i32, save: bool) -> Result<Option<PostResponse>,
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Home).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(None)
     }
   }
@@ -286,7 +286,7 @@ pub async fn block_user(person_id: i32, block: bool) -> Result<Option<BlockPerso
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Home).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(None)
     }
   }
@@ -322,7 +322,7 @@ pub async fn report_post(post_id: i32, reason: String) -> Result<Option<PostRepo
   match result {
     Ok(o) => Ok(Some(o)),
     Err(e) => {
-      redirect(&Endpoint::home().with_error(serde_json::to_string(&e)?).url());
+      redirect(&Endpoint::new(Page::Home).with(ERROR_QUERY, Some(serde_json::to_string(&e)?)).url());
       Ok(None)
     }
   }
@@ -443,7 +443,7 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
   let _report_post_action = ServerAction::<ReportPost>::new();
   let report_validation = RwSignal::new(String::from(""));
 
-  let ssr_error = use_endpoint().select(|endpoint| endpoint.error().map(str::to_owned));
+  let ssr_error = use_endpoint().found(ERROR_QUERY);
 
   if let Some(e) = ssr_error.get() {
     let le = serde_json::from_str::<LemmyAppError>(&e[..]);
@@ -543,7 +543,7 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
                         if let Some(d) = post_view.get_untracked().post.url {
                           d.inner().to_string()
                         } else {
-                          Endpoint::post(post_view.get_untracked().post.id.0.to_string()).url()
+                          Endpoint::new(Page::Post).with_param(POST_PARAM, post_view.get_untracked().post.id.0.to_string()).url()
                         }
                       }}
                     >
@@ -616,7 +616,7 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
                   }}>
                     <A
                       href={move || {
-                        Endpoint::post(post_view.get_untracked().post.id.0.to_string()).url()
+                        Endpoint::new(Page::Post).with_param(POST_PARAM, post_view.get_untracked().post.id.0.to_string()).url()
                       }}
                       attr:class="block hover:text-accent"
                     >
@@ -688,7 +688,7 @@ pub fn Listing(post_view: PostView, post_number: usize, /*reply_show: RwSignal<b
                       >
                         <A
                           href={move || {
-                            Endpoint::post(post_view.get_untracked().post.id.0.to_string()).url()
+                            Endpoint::new(Page::Post).with_param(POST_PARAM, post_view.get_untracked().post.id.0.to_string()).url()
                           }}
                           attr:class="inline hover:text-accent"
                         >
